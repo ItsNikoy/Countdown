@@ -91,6 +91,36 @@ const IconVolumeOff = ({ className = "w-5 h-5" }) => (
   </svg>
 );
 
+const IconPlay = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+    <path d="M8 5v14l11-7z" />
+  </svg>
+);
+
+const IconPause = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+  </svg>
+);
+
+const IconSkipBack = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+    <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+  </svg>
+);
+
+const IconSkipForward = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+    <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+  </svg>
+);
+
+const IconPower = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636a9 9 0 11-12.728 0M12 3v9" />
+  </svg>
+);
+
 const IconSun = ({ className = "w-5 h-5" }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
@@ -153,36 +183,6 @@ const IconSettings = ({ className = "w-4 h-4" }) => (
   </svg>
 );
 
-const IconPlay = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M8 5v14l11-7z" />
-  </svg>
-);
-
-const IconPause = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
-  </svg>
-);
-
-const IconSkipBack = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
-  </svg>
-);
-
-const IconSkipForward = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
-  </svg>
-);
-
-const IconPower = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v10m6.364-5.364a9 9 0 11-12.728 0" />
-  </svg>
-);
-
 const ICON_COMPONENTS = {
   Bell: IconBell,
   TreePine: IconTree,
@@ -230,7 +230,7 @@ const getEasterSunday = (year) => {
   return new Date(year, month, day, 0, 0, 0, 0);
 };
 
-// Jean Meeus Astronomical Solstice Approximation (using local calendar date to avoid UTC early-morning day shift)
+// Jean Meeus Astronomical Solstice Approximation (using local calendar date)
 const getAstronomicalSolsticeDate = (year, isWinter) => {
   const y = (year - 2000) / 1000;
   const jde0 = isWinter
@@ -241,7 +241,7 @@ const getAstronomicalSolsticeDate = (year, isWinter) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 };
 
-// 1. Infinite Lunar New Year via Browser ICU Astronomical Chinese Calendar
+// Infinite Lunar New Year via Browser ICU Astronomical Chinese Calendar
 const getInfiniteLunarNewYear = (year) => {
   try {
     const fmt = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'numeric', day: 'numeric' });
@@ -250,9 +250,9 @@ const getInfiniteLunarNewYear = (year) => {
       const parts = fmt.formatToParts(d);
       const monthRaw = parts.find(p => p.type === 'month')?.value || '';
       const dayRaw = parts.find(p => p.type === 'day')?.value || '';
+      const isLeapMonth = /bis|leap/i.test(monthRaw);
       const monthNum = Number(monthRaw.replace(/\D/g, ''));
       const dayNum = Number(dayRaw.replace(/\D/g, ''));
-      const isLeapMonth = /bis|leap/i.test(monthRaw);
       if (!isLeapMonth && monthNum === 1 && dayNum === 1) {
         return d;
       }
@@ -261,7 +261,7 @@ const getInfiniteLunarNewYear = (year) => {
   return new Date(year, 1, 10, 0, 0, 0, 0);
 };
 
-// 2. Infinite Diwali via Jean Meeus Astronomical New Moon (Kartika Amavasya)
+// Infinite Diwali via Jean Meeus Astronomical New Moon (Kartika Amavasya)
 const getMeeusNewMoonUTC = (k) => {
   const T = k / 1236.85;
   const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
@@ -281,7 +281,7 @@ const getInfiniteDiwali = (year) => {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
     const istDate = new Date(nm.getTime() + 5.5 * 3600000); // IST (UTC+5:30)
     const m = istDate.getUTCMonth(), d = istDate.getUTCDate();
-    if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 16) || (m === 10 && d <= 18))) {
+    if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 16) || (m === 10 && d <= 21))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
   }
@@ -298,7 +298,6 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
       return getNthWeekdayOfMonth(year, 1, 1, 3); // 3rd Monday in Feb
     case 'dst-start': {
       const d = getNthWeekdayOfMonth(year, 2, 0, 2); // 2nd Sunday in March
-      // Handle 1:59:59 AM -> 3:00:00 AM spring-forward jump cleanly without rolling over to 4:00 AM
       return new Date(new Date(year, 2, d.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
     case 'easter':
@@ -319,8 +318,7 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
       return getNthWeekdayOfMonth(year, 9, 1, 2); // 2nd Monday in Oct
     case 'dst-end': {
       const d = getNthWeekdayOfMonth(year, 10, 0, 1); // 1st Sunday in Nov
-      d.setHours(2, 0, 0, 0);
-      return d;
+      return new Date(new Date(year, 10, d.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
     case 'diwali':
       return getInfiniteDiwali(year);
@@ -633,11 +631,6 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
   const target = new Date(baseDate.getTime());
   if (isNaN(target.getTime())) return new Date();
 
-  if (targetTimeMode === 'PM') {
-    target.setHours(12, 0, 0, 0);
-    return target;
-  }
-
   const isDST = Boolean(
     eventObj &&
     (eventObj.isDST || eventObj.id === 'dst-start' || eventObj.id === 'dst-end' || eventObj.title?.includes('Daylight Saving'))
@@ -647,7 +640,15 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
     if (eventObj.id === 'dst-start' || eventObj.rule === 'dst-start') {
       return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
+    if (eventObj.id === 'dst-end' || eventObj.rule === 'dst-end') {
+      return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
+    }
     target.setHours(2, 0, 0, 0);
+    return target;
+  }
+
+  if (targetTimeMode === 'PM') {
+    target.setHours(12, 0, 0, 0);
     return target;
   }
 
@@ -723,13 +724,6 @@ const TRACK_LABELS = {
   off: 'Festive Pulse (Muted)'
 };
 
-const TRACK_SUBTITLES = {
-  ambient: 'Ambient relaxation synth chords',
-  song: 'Full holiday melody synth loop',
-  halloween: '"Spooky, Scary Skeletons" synth motif',
-  off: 'Chimes paused / muted'
-};
-
 const MERRY_CHRISTMAS_MELODY = [
   { note: 392.00, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.2 }, { note: 587.33, duration: 0.2 },
   { note: 523.25, duration: 0.2 }, { note: 493.88, duration: 0.2 }, { note: 440.00, duration: 0.4 }, { note: 440.00, duration: 0.4 },
@@ -790,7 +784,7 @@ const getSilentWavUrl = () => {
   if (typeof Blob === 'undefined' || typeof URL === 'undefined') return '';
   try {
     const sampleRate = 8000;
-    const numSamples = sampleRate * 3600;
+    const numSamples = sampleRate * 60;
     const buffer = new ArrayBuffer(44 + numSamples);
     const view = new DataView(buffer);
     const writeString = (offset, str) => {
@@ -815,6 +809,15 @@ const getSilentWavUrl = () => {
     cachedCarrierWavUrl = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
   } catch (e) {}
   return cachedCarrierWavUrl || '';
+};
+
+const revokeSilentWavUrl = () => {
+  if (cachedCarrierWavUrl && typeof URL !== 'undefined') {
+    try {
+      URL.revokeObjectURL(cachedCarrierWavUrl);
+    } catch (e) {}
+    cachedCarrierWavUrl = null;
+  }
 };
 
 let cachedPngArtwork = null;
@@ -875,10 +878,6 @@ const getPngArtworkUrl = () => {
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.moveTo(5, 3);
-      ctx.lineTo(5, 7);
-      ctx.moveTo(3, 5);
-      ctx.lineTo(7, 5);
       ctx.moveTo(6, 17);
       ctx.lineTo(6, 21);
       ctx.moveTo(4, 19);
@@ -907,16 +906,24 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const mediaDestRef = useRef(null);
   const bgAudioElRef = useRef(null);
   const carrierAudioElRef = useRef(null);
-  const activeOscillatorsRef = useRef([]);
+  const activeNodesRef = useRef([]);
   const keepAliveOscRef = useRef(null);
   const chimeTimerRef = useRef(null);
-  const loopAnchorCtxTimeRef = useRef(0);
+  const loopAnchorCtxTimeRef = useRef(null);
   const pausedElapsedRef = useRef(0);
   const firstNoteRemainingRef = useRef(null);
   const loopStartTimesRef = useRef([]);
   const nextNoteTimeRef = useRef(0);
   const songStepRef = useRef(0);
   const loopIdRef = useRef(0);
+  const mediaSessionInitializedRef = useRef(false);
+  const lastMetadataTitleRef = useRef('');
+
+  useEffect(() => {
+    if (activeTrackRef.current === 'off' && !manualTrackOverrideRef.current) {
+      lastPlayTrackRef.current = spotlightTrack;
+    }
+  }, [spotlightTrack]);
 
   const getCurrentPosition = useCallback((trackId) => {
     const fallback = spotlightTrackRef.current || 'ambient';
@@ -925,7 +932,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (trackId === 'off') {
       return Math.min(pausedElapsedRef.current, Math.max(0, duration - 0.05));
     }
-    if (audioCtxRef.current && loopAnchorCtxTimeRef.current > 0) {
+    if (audioCtxRef.current && loopAnchorCtxTimeRef.current !== null) {
       const elapsed = Math.max(0, audioCtxRef.current.currentTime - loopAnchorCtxTimeRef.current);
       const pos = elapsed >= duration ? elapsed % duration : elapsed;
       return Math.min(pos, Math.max(0, duration - 0.05));
@@ -938,11 +945,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (trackId === 'off') return;
     try {
       const duration = TRACK_DURATIONS[trackId] || 60;
-      const position = resetToZero ? 0 : getCurrentPosition(trackId);
+      const rawPos = resetToZero ? 0 : getCurrentPosition(trackId);
+      const safePos = Math.max(0, Math.min(rawPos, Math.max(0, duration - 0.05)));
       navigator.mediaSession.setPositionState({
         duration,
         playbackRate: 1.0,
-        position
+        position: safePos
       });
     } catch (e) {}
   }, [getCurrentPosition]);
@@ -956,22 +964,22 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     }
     if ('mediaSession' in navigator) {
       try {
-        const artUrl = getPngArtworkUrl();
-        const artwork = artUrl
-          ? [
-              { src: artUrl, sizes: '96x96', type: 'image/png' },
-              { src: artUrl, sizes: '256x256', type: 'image/png' },
-              { src: artUrl, sizes: '512x512', type: 'image/png' }
-            ]
-          : [];
-
-        if (typeof window !== 'undefined' && 'MediaMetadata' in window) {
+        if (typeof window !== 'undefined' && 'MediaMetadata' in window && lastMetadataTitleRef.current !== label) {
+          const artUrl = getPngArtworkUrl();
+          const artwork = artUrl
+            ? [
+                { src: artUrl, sizes: '96x96', type: 'image/png' },
+                { src: artUrl, sizes: '256x256', type: 'image/png' },
+                { src: artUrl, sizes: '512x512', type: 'image/png' }
+              ]
+            : [];
           navigator.mediaSession.metadata = new window.MediaMetadata({
             title: label,
             artist: 'Festive Pulse',
             album: 'Holiday Chimes & Melodies',
             artwork
           });
+          lastMetadataTitleRef.current = label;
         }
         navigator.mediaSession.playbackState = trackId === 'off' ? 'paused' : 'playing';
         updateMediaPositionState(trackId, resetPosition);
@@ -1014,13 +1022,13 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       } catch (e) {}
     }
 
-    activeOscillatorsRef.current.forEach((osc) => {
-      try {
-        osc.stop();
-        osc.disconnect();
-      } catch (e) {}
+    activeNodesRef.current.forEach(({ osc, gain, filter }) => {
+      try { osc.stop(); } catch (e) {}
+      try { osc.disconnect(); } catch (e) {}
+      try { gain?.disconnect(); } catch (e) {}
+      try { filter?.disconnect(); } catch (e) {}
     });
-    activeOscillatorsRef.current = [];
+    activeNodesRef.current = [];
 
     if (activeTrackRef.current === 'off') {
       bgAudioElRef.current?.pause();
@@ -1034,10 +1042,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     }
   }, []);
 
-  const selectTrack = useCallback((trackId, toastMsg, isAutoSwitch = false) => {
+  const selectTrack = useCallback((trackId, toastMsg, isAutoSwitch = false, keepAutoSwitch = false) => {
     if (!isAutoSwitch) {
       hasUserInteractedRef.current = true;
-      manualTrackOverrideRef.current = true;
+      if (!keepAutoSwitch) {
+        manualTrackOverrideRef.current = true;
+      }
     }
     if (isAutoSwitch && (!hasUserInteractedRef.current || manualTrackOverrideRef.current)) {
       return;
@@ -1045,6 +1055,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (isAutoSwitch && activeTrackRef.current === trackId) {
       return;
     }
+    stopAudioLoop();
     if (trackId !== 'off') {
       lastPlayTrackRef.current = trackId;
     }
@@ -1056,8 +1067,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     activeTrackRef.current = trackId;
     syncMediaMetadata(trackId, true);
     if (trackId === 'off') {
-      stopAudioLoop();
       setIsAudioActuallyPlaying(false);
+    } else {
+      setIsAudioActuallyPlaying(true);
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
     }
     setActiveTrack(trackId);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1078,8 +1093,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         let acc = 0;
         for (let i = 0; i < melody.length; i++) {
           if (acc + melody[i].duration > pos) {
-            songStepRef.current = i;
-            firstNoteRemainingRef.current = Math.max(0.02, (acc + melody[i].duration) - pos);
+            const rem = (acc + melody[i].duration) - pos;
+            if (rem < 0.12) {
+              songStepRef.current = (i + 1) % melody.length;
+              firstNoteRemainingRef.current = null;
+            } else {
+              songStepRef.current = i;
+              firstNoteRemainingRef.current = rem;
+            }
             break;
           }
           acc += melody[i].duration;
@@ -1099,6 +1120,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
     syncMediaMetadata(target, false);
+    setIsAudioActuallyPlaying(true);
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
   }, [onNotify, syncMediaMetadata]);
@@ -1114,6 +1136,13 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const seekTrackRef = useRef(null);
   const startLookaheadAudioLoopRef = useRef(null);
+  const resumeTrackRef = useRef(resumeTrack);
+  resumeTrackRef.current = resumeTrack;
+  const pauseTrackRef = useRef(pauseTrack);
+  pauseTrackRef.current = pauseTrack;
+  const selectTrackRef = useRef(selectTrack);
+  selectTrackRef.current = selectTrack;
+  const cycleTrackRef = useRef(null);
 
   const seekTrack = useCallback((targetSeconds) => {
     hasUserInteractedRef.current = true;
@@ -1123,7 +1152,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       ? (lastPlayTrackRef.current || fallbackTrack)
       : activeTrackRef.current;
     const dur = TRACK_DURATIONS[currentId] || 60;
-    const clamped = Math.min(Math.max(0, targetSeconds), Math.max(0, dur - 0.01));
+    const clamped = Math.min(Math.max(0, targetSeconds), Math.max(0, dur - 0.15));
 
     pausedElapsedRef.current = clamped;
     setPlaybackTime(clamped);
@@ -1132,11 +1161,17 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       const melody = currentId === 'song' ? MERRY_CHRISTMAS_MELODY : SPOOKY_SKELETONS_MELODY;
       let acc = 0;
       let targetIdx = 0;
-      let rem = melody[0].duration;
+      let rem = null;
       for (let i = 0; i < melody.length; i++) {
         if (acc + melody[i].duration > clamped) {
-          targetIdx = i;
-          rem = Math.max(0.02, (acc + melody[i].duration) - clamped);
+          const left = (acc + melody[i].duration) - clamped;
+          if (left < 0.12) {
+            targetIdx = (i + 1) % melody.length;
+            rem = null;
+          } else {
+            targetIdx = i;
+            rem = left;
+          }
           break;
         }
         acc += melody[i].duration;
@@ -1174,7 +1209,9 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     selectTrack(nextTrack, `${TRACK_LABELS[nextTrack]} Active`);
   }, [selectTrack]);
 
-  const initAudioCtx = useCallback(() => {
+  cycleTrackRef.current = cycleTrack;
+
+  const ensureAudioCtx = useCallback(() => {
     if (!audioCtxRef.current) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (AudioContext) audioCtxRef.current = new AudioContext();
@@ -1215,17 +1252,17 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (ctx && masterGainRef.current && activeTrackRef.current !== 'off') {
       masterGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
       masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
+      if (ctx.state !== 'running') {
+        ctx.resume().then(() => {
+          if (activeTrackRef.current !== 'off') {
+            setIsAudioActuallyPlaying(true);
+          }
+        }).catch(() => {});
+      } else {
+        setIsAudioActuallyPlaying(true);
+      }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
         bgAudioElRef.current.play().catch(() => {});
-      }
-    }
-    if (ctx) {
-      if (ctx.state === 'suspended') {
-        ctx.resume().then(() => {
-          if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
-        }).catch(() => {});
-      } else if (ctx.state === 'running' && activeTrackRef.current !== 'off') {
-        setIsAudioActuallyPlaying(true);
       }
     }
 
@@ -1242,39 +1279,40 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       } catch (e) {}
     }
 
-    if ('mediaSession' in navigator) {
+    if ('mediaSession' in navigator && !mediaSessionInitializedRef.current) {
+      mediaSessionInitializedRef.current = true;
       try {
-        syncMediaMetadata(activeTrackRef.current);
         navigator.mediaSession.setActionHandler('play', () => {
           const fallback = spotlightTrackRef.current || 'ambient';
           const target = lastPlayTrackRef.current || fallback;
-          resumeTrack(`Playing ${TRACK_LABELS[target]}`);
+          resumeTrackRef.current?.(`Playing ${TRACK_LABELS[target]}`);
         });
-        navigator.mediaSession.setActionHandler('pause', () => pauseTrack('Chimes Paused'));
-        navigator.mediaSession.setActionHandler('stop', () => selectTrack('off', 'Chimes Muted'));
+        navigator.mediaSession.setActionHandler('pause', () => pauseTrackRef.current?.('Chimes Paused'));
+        navigator.mediaSession.setActionHandler('stop', () => selectTrackRef.current?.('off', 'Chimes Muted'));
         navigator.mediaSession.setActionHandler('seekto', (details) => {
           if (details && typeof details.seekTime === 'number' && seekTrackRef.current) {
             seekTrackRef.current(details.seekTime);
           }
         });
-        navigator.mediaSession.setActionHandler('nexttrack', () => cycleTrack(1));
-        navigator.mediaSession.setActionHandler('previoustrack', () => cycleTrack(-1));
+        navigator.mediaSession.setActionHandler('nexttrack', () => cycleTrackRef.current?.(1));
+        navigator.mediaSession.setActionHandler('previoustrack', () => cycleTrackRef.current?.(-1));
       } catch (e) {}
     }
 
     return ctx;
-  }, [cycleTrack, pauseTrack, resumeTrack, selectTrack, syncMediaMetadata]);
+  }, [syncMediaMetadata]);
 
   const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.22, useLowpass = false) => {
-    const ctx = initAudioCtx();
+    const ctx = audioCtxRef.current;
     const dest = masterGainRef.current || ctx?.destination;
     if (!ctx || !dest || freq <= 0.01) return;
 
-    const targetNode = useLowpass ? ctx.createBiquadFilter() : dest;
-    if (useLowpass) {
-      targetNode.type = 'lowpass';
-      targetNode.frequency.setValueAtTime(Math.min(freq * 4, 3200), startTime);
-      targetNode.connect(dest);
+    const filterNode = useLowpass ? ctx.createBiquadFilter() : null;
+    const targetNode = filterNode || dest;
+    if (filterNode) {
+      filterNode.type = 'lowpass';
+      filterNode.frequency.setValueAtTime(Math.min(freq * 4, 3200), startTime);
+      filterNode.connect(dest);
     }
 
     const oscMain = ctx.createOscillator();
@@ -1289,6 +1327,18 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     oscMain.connect(gainMain);
     gainMain.connect(targetNode);
 
+    const mainEntry = { osc: oscMain, gain: gainMain, filter: filterNode };
+    activeNodesRef.current.push(mainEntry);
+    oscMain.onended = () => {
+      activeNodesRef.current = activeNodesRef.current.filter(n => n !== mainEntry);
+      try { oscMain.disconnect(); } catch (e) {}
+      try { gainMain.disconnect(); } catch (e) {}
+      try { filterNode?.disconnect(); } catch (e) {}
+    };
+
+    oscMain.start(startTime);
+    oscMain.stop(startTime + duration * 1.9);
+
     if (harmonicGain > 0) {
       const oscOvertone = ctx.createOscillator();
       const gainOvertone = ctx.createGain();
@@ -1302,30 +1352,23 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       oscOvertone.connect(gainOvertone);
       gainOvertone.connect(targetNode);
 
-      activeOscillatorsRef.current.push(oscMain, oscOvertone);
-      oscMain.onended = () => {
-        activeOscillatorsRef.current = activeOscillatorsRef.current.filter(o => o !== oscMain && o !== oscOvertone);
+      const overtoneEntry = { osc: oscOvertone, gain: gainOvertone, filter: null };
+      activeNodesRef.current.push(overtoneEntry);
+      oscOvertone.onended = () => {
+        activeNodesRef.current = activeNodesRef.current.filter(n => n !== overtoneEntry);
+        try { oscOvertone.disconnect(); } catch (e) {}
+        try { gainOvertone.disconnect(); } catch (e) {}
       };
 
-      oscMain.start(startTime);
-      oscMain.stop(startTime + duration * 1.9);
       oscOvertone.start(startTime);
       oscOvertone.stop(startTime + duration * 1.25);
-    } else {
-      activeOscillatorsRef.current.push(oscMain);
-      oscMain.onended = () => {
-        activeOscillatorsRef.current = activeOscillatorsRef.current.filter(o => o !== oscMain);
-      };
-
-      oscMain.start(startTime);
-      oscMain.stop(startTime + duration * 1.9);
     }
-  }, [initAudioCtx]);
+  }, []);
 
   const startLookaheadAudioLoop = useCallback((trackType, customOffset = null) => {
     stopAudioLoop();
     const currentLoopId = loopIdRef.current;
-    const ctx = initAudioCtx();
+    const ctx = ensureAudioCtx();
     if (!ctx) return;
 
     const resumeOffset = customOffset !== null ? customOffset : (pausedElapsedRef.current || 0);
@@ -1333,130 +1376,145 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       songStepRef.current = 0;
       firstNoteRemainingRef.current = null;
     }
-    const startCtxTime = ctx.currentTime + 0.05;
-    nextNoteTimeRef.current = startCtxTime;
-    loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
-    loopStartTimesRef.current = [];
-    let isFirstScheduledStep = true;
-    const ambientNotes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99];
 
-    const scheduler = () => {
+    const beginScheduling = () => {
       if (activeTrackRef.current !== trackType || loopIdRef.current !== currentLoopId) return;
-      const currentCtx = initAudioCtx();
-      if (!currentCtx) return;
+      setIsAudioActuallyPlaying(true);
 
-      if (nextNoteTimeRef.current < currentCtx.currentTime - 0.1) {
-        nextNoteTimeRef.current = currentCtx.currentTime + 0.05;
-      }
+      const startCtxTime = ctx.currentTime + 0.05;
+      nextNoteTimeRef.current = startCtxTime;
+      loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
+      loopStartTimesRef.current = [];
+      let isFirstScheduledStep = true;
+      const ambientNotes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99];
 
-      const scheduleAheadTime = 2.0;
-      while (nextNoteTimeRef.current < currentCtx.currentTime + scheduleAheadTime) {
-        if (trackType === 'ambient') {
-          const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
-          scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, false);
-          nextNoteTimeRef.current += 0.65;
-          if (currentCtx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
-            loopAnchorCtxTimeRef.current = currentCtx.currentTime;
-            updateMediaPositionState('ambient', true);
-          }
-        } else if (trackType === 'song') {
-          const item = MERRY_CHRISTMAS_MELODY[songStepRef.current];
-          if (item) {
-            if (songStepRef.current === 0 && (!isFirstScheduledStep || resumeOffset === 0)) {
-              if (isFirstScheduledStep && resumeOffset === 0) {
-                loopAnchorCtxTimeRef.current = nextNoteTimeRef.current;
-              } else {
-                loopStartTimesRef.current.push(nextNoteTimeRef.current);
+      const scheduler = () => {
+        if (activeTrackRef.current !== trackType || loopIdRef.current !== currentLoopId) return;
+        if (ctx.state !== 'running') return;
+
+        if (nextNoteTimeRef.current < ctx.currentTime - 0.1) {
+          nextNoteTimeRef.current = ctx.currentTime + 0.05;
+        }
+
+        const scheduleAheadTime = 2.0;
+        while (nextNoteTimeRef.current < ctx.currentTime + scheduleAheadTime) {
+          if (trackType === 'ambient') {
+            const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
+            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, false);
+            nextNoteTimeRef.current += 0.65;
+            if (ctx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
+              loopAnchorCtxTimeRef.current = loopAnchorCtxTimeRef.current + TRACK_DURATIONS.ambient;
+              updateMediaPositionState('ambient', false);
+            }
+          } else if (trackType === 'song') {
+            const item = MERRY_CHRISTMAS_MELODY[songStepRef.current];
+            if (item) {
+              if (songStepRef.current === 0 && (!isFirstScheduledStep || resumeOffset === 0)) {
+                if (isFirstScheduledStep && resumeOffset === 0) {
+                  loopAnchorCtxTimeRef.current = nextNoteTimeRef.current;
+                } else {
+                  loopStartTimesRef.current.push(nextNoteTimeRef.current);
+                }
               }
-            }
-            const stepDur = (isFirstScheduledStep && firstNoteRemainingRef.current !== null)
-              ? firstNoteRemainingRef.current
-              : item.duration;
-            isFirstScheduledStep = false;
-            firstNoteRemainingRef.current = null;
+              const stepDur = (isFirstScheduledStep && firstNoteRemainingRef.current !== null)
+                ? firstNoteRemainingRef.current
+                : item.duration;
+              isFirstScheduledStep = false;
+              firstNoteRemainingRef.current = null;
 
-            if (item.note > 10) {
-              const voiceDur = Math.max(stepDur, (item.sustain || stepDur)) * 1.35;
-              scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, false);
-            }
-            nextNoteTimeRef.current += stepDur;
-            songStepRef.current = (songStepRef.current + 1) % MERRY_CHRISTMAS_MELODY.length;
-          }
-        } else if (trackType === 'halloween') {
-          const item = SPOOKY_SKELETONS_MELODY[songStepRef.current];
-          if (item) {
-            if (songStepRef.current === 0 && (!isFirstScheduledStep || resumeOffset === 0)) {
-              if (isFirstScheduledStep && resumeOffset === 0) {
-                loopAnchorCtxTimeRef.current = nextNoteTimeRef.current;
-              } else {
-                loopStartTimesRef.current.push(nextNoteTimeRef.current);
+              if (item.note > 10) {
+                const voiceDur = Math.max(stepDur, (item.sustain || stepDur)) * 1.35;
+                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, false);
               }
+              nextNoteTimeRef.current += stepDur;
+              songStepRef.current = (songStepRef.current + 1) % MERRY_CHRISTMAS_MELODY.length;
             }
-            const stepDur = (isFirstScheduledStep && firstNoteRemainingRef.current !== null)
-              ? firstNoteRemainingRef.current
-              : item.duration;
-            isFirstScheduledStep = false;
-            firstNoteRemainingRef.current = null;
+          } else if (trackType === 'halloween') {
+            const item = SPOOKY_SKELETONS_MELODY[songStepRef.current];
+            if (item) {
+              if (songStepRef.current === 0 && (!isFirstScheduledStep || resumeOffset === 0)) {
+                if (isFirstScheduledStep && resumeOffset === 0) {
+                  loopAnchorCtxTimeRef.current = nextNoteTimeRef.current;
+                } else {
+                  loopStartTimesRef.current.push(nextNoteTimeRef.current);
+                }
+              }
+              const stepDur = (isFirstScheduledStep && firstNoteRemainingRef.current !== null)
+                ? firstNoteRemainingRef.current
+                : item.duration;
+              isFirstScheduledStep = false;
+              firstNoteRemainingRef.current = null;
 
-            if (item.note > 10) {
-              scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, 2, 0.28, true);
+              if (item.note > 10) {
+                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, 2, 0.28, true);
+              }
+              nextNoteTimeRef.current += stepDur;
+              songStepRef.current = (songStepRef.current + 1) % SPOOKY_SKELETONS_MELODY.length;
             }
-            nextNoteTimeRef.current += stepDur;
-            songStepRef.current = (songStepRef.current + 1) % SPOOKY_SKELETONS_MELODY.length;
           }
         }
-      }
+      };
+
+      scheduler();
+      chimeTimerRef.current = setInterval(scheduler, 250);
     };
 
-    scheduler();
-    chimeTimerRef.current = setInterval(scheduler, 250);
-  }, [initAudioCtx, scheduleVoice, stopAudioLoop, updateMediaPositionState]);
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(beginScheduling).catch(() => {});
+    } else {
+      beginScheduling();
+    }
+  }, [ensureAudioCtx, scheduleVoice, stopAudioLoop, updateMediaPositionState]);
 
   startLookaheadAudioLoopRef.current = startLookaheadAudioLoop;
 
   useEffect(() => {
     activeTrackRef.current = activeTrack;
     if (activeTrack !== 'off') {
-      startLookaheadAudioLoop(activeTrack);
+      startLookaheadAudioLoopRef.current?.(activeTrack);
       syncMediaMetadata(activeTrack, pausedElapsedRef.current === 0);
     } else {
       stopAudioLoop();
       syncMediaMetadata('off', false);
     }
     return () => stopAudioLoop();
-  }, [activeTrack, startLookaheadAudioLoop, stopAudioLoop, syncMediaMetadata]);
+  }, [activeTrack, stopAudioLoop, syncMediaMetadata]);
 
   useEffect(() => {
     const keepAudioAlive = (e) => {
       if (e && (e.type === 'click' || e.type === 'keydown') && !hasUserInteractedRef.current) {
         hasUserInteractedRef.current = true;
         if (activeTrackRef.current === 'off') {
-          selectTrack(spotlightTrackRef.current || 'ambient', null, false);
+          selectTrack(spotlightTrackRef.current || 'ambient', null, false, true);
           return;
         }
       }
       if (activeTrackRef.current !== 'off' && hasUserInteractedRef.current) {
-        const ctx = initAudioCtx();
-        if (ctx && ctx.state === 'suspended') {
+        const ctx = ensureAudioCtx();
+        if (ctx && ctx.state !== 'running') {
           ctx.resume().then(() => {
-            if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
+            if (activeTrackRef.current !== 'off') {
+              setIsAudioActuallyPlaying(true);
+              if (!chimeTimerRef.current) startLookaheadAudioLoopRef.current?.(activeTrackRef.current);
+            }
           }).catch(() => {});
         } else if (ctx && ctx.state === 'running') {
           setIsAudioActuallyPlaying(true);
+          if (!chimeTimerRef.current) startLookaheadAudioLoopRef.current?.(activeTrackRef.current);
         }
-        syncMediaMetadata(activeTrackRef.current);
-        if (!chimeTimerRef.current) startLookaheadAudioLoop(activeTrackRef.current);
       }
     };
 
     const watchdog = setInterval(() => {
       if (activeTrackRef.current !== 'off') {
         const ctx = audioCtxRef.current;
-        if (ctx?.state === 'suspended') {
+        if (ctx && ctx.state !== 'running') {
           ctx.resume().catch(() => {});
-          setIsAudioActuallyPlaying(false);
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
+          if (!chimeTimerRef.current) {
+            startLookaheadAudioLoopRef.current?.(activeTrackRef.current);
+          }
         }
         if (ctx && loopStartTimesRef.current.length > 0 && ctx.currentTime >= loopStartTimesRef.current[0]) {
           loopAnchorCtxTimeRef.current = loopStartTimesRef.current.shift();
@@ -1470,8 +1528,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     document.addEventListener('visibilitychange', keepAudioAlive);
     window.addEventListener('focus', keepAudioAlive);
-    window.addEventListener('blur', keepAudioAlive);
-    window.addEventListener('pagehide', keepAudioAlive);
     window.addEventListener('click', keepAudioAlive);
     window.addEventListener('keydown', keepAudioAlive);
 
@@ -1479,12 +1535,36 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       clearInterval(watchdog);
       document.removeEventListener('visibilitychange', keepAudioAlive);
       window.removeEventListener('focus', keepAudioAlive);
-      window.removeEventListener('blur', keepAudioAlive);
-      window.removeEventListener('pagehide', keepAudioAlive);
       window.removeEventListener('click', keepAudioAlive);
       window.removeEventListener('keydown', keepAudioAlive);
     };
-  }, [getCurrentPosition, initAudioCtx, selectTrack, startLookaheadAudioLoop, syncMediaMetadata, updateMediaPositionState]);
+  }, [ensureAudioCtx, getCurrentPosition, selectTrack, updateMediaPositionState]);
+
+  useEffect(() => {
+    return () => {
+      stopAudioLoop();
+      if (keepAliveOscRef.current) {
+        try { keepAliveOscRef.current.stop(); } catch (e) {}
+        try { keepAliveOscRef.current.disconnect(); } catch (e) {}
+        keepAliveOscRef.current = null;
+      }
+      if (bgAudioElRef.current) {
+        try { bgAudioElRef.current.pause(); } catch (e) {}
+        try { bgAudioElRef.current.srcObject = null; } catch (e) {}
+        bgAudioElRef.current = null;
+      }
+      if (carrierAudioElRef.current) {
+        try { carrierAudioElRef.current.pause(); } catch (e) {}
+        try { carrierAudioElRef.current.src = ''; } catch (e) {}
+        carrierAudioElRef.current = null;
+      }
+      revokeSilentWavUrl();
+      if (audioCtxRef.current) {
+        try { audioCtxRef.current.close(); } catch (e) {}
+        audioCtxRef.current = null;
+      }
+    };
+  }, [stopAudioLoop]);
 
   const displayTrackId = activeTrack === 'off' ? (lastPlayTrackRef.current || spotlightTrack || 'ambient') : activeTrack;
   const trackDuration = TRACK_DURATIONS[displayTrackId] || 60;
@@ -1509,7 +1589,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, resetKey: 0 };
+    this.state = { hasError: false };
   }
 
   static getDerivedStateFromError() {
@@ -1521,7 +1601,10 @@ class ErrorBoundary extends React.Component {
   }
 
   handleReset = () => {
-    this.setState((prev) => ({ hasError: false, resetKey: prev.resetKey + 1 }));
+    this.setState({ hasError: false });
+    if (typeof this.props.onReset === 'function') {
+      this.props.onReset();
+    }
   };
 
   render() {
@@ -1544,7 +1627,7 @@ class ErrorBoundary extends React.Component {
         </div>
       );
     }
-    return <React.Fragment key={this.state.resetKey}>{this.props.children}</React.Fragment>;
+    return this.props.children;
   }
 }
 
@@ -1553,20 +1636,22 @@ const ToastPortal = React.memo(({ message }) => {
   return ReactDOM.createPortal(
     <div
       style={{ zIndex: 2147483647 }}
-      className="fixed bottom-6 right-6 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-5 duration-200"
+      className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 max-w-[calc(100vw-2rem)] bg-slate-900 text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-5 duration-200"
     >
       <IconCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-      <span className="text-xs font-semibold tracking-wide">{message}</span>
+      <span className="text-xs font-semibold tracking-wide truncate">{message}</span>
     </div>,
     document.body
   );
 });
 
-const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack }) => (
+const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFullscreen = false }) => (
   <div
     role="menu"
     aria-label="Audio track selection"
-    className={`absolute right-0 mt-2 w-72 sm:w-80 rounded-2xl p-3 shadow-2xl border backdrop-blur-xl z-[9999] animate-in fade-in zoom-in-95 duration-150 ${
+    className={`fixed inset-x-3 ${
+      isFullscreen ? 'top-14' : 'top-20'
+    } sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-80 max-h-[80vh] overflow-y-auto rounded-2xl p-3 shadow-2xl border backdrop-blur-xl z-[9999] animate-in fade-in zoom-in-95 duration-150 ${
       isDarkMode ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'
     }`}
   >
@@ -1585,18 +1670,18 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack }) => 
             : isDarkMode ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-100 hover:bg-slate-100'
         }`}
       >
-        <div className="flex items-center space-x-3">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
             activeTrack === 'ambient' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
           }`}>
             <IconBell className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-xs font-semibold">Looping Chimes</div>
-            <div className="text-[10px] text-slate-400 font-normal">Ambient relaxation synth chords</div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate">Looping Chimes</div>
+            <div className="text-[10px] text-slate-400 font-normal truncate">Ambient relaxation synth chords</div>
           </div>
         </div>
-        {activeTrack === 'ambient' && <IconCheck className="w-4 h-4 text-amber-400" />}
+        {activeTrack === 'ambient' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -1609,18 +1694,18 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack }) => 
             : isDarkMode ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-100 hover:bg-slate-100'
         }`}
       >
-        <div className="flex items-center space-x-3">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
             activeTrack === 'song' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
           }`}>
             <IconMusic className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-xs font-semibold">We Wish You A Merry Christmas</div>
-            <div className="text-[10px] text-slate-400 font-normal">Full holiday melody synth loop</div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate">We Wish You A Merry Christmas</div>
+            <div className="text-[10px] text-slate-400 font-normal truncate">Full holiday melody synth loop</div>
           </div>
         </div>
-        {activeTrack === 'song' && <IconCheck className="w-4 h-4 text-amber-400" />}
+        {activeTrack === 'song' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -1633,18 +1718,18 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack }) => 
             : isDarkMode ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-100 hover:bg-slate-100'
         }`}
       >
-        <div className="flex items-center space-x-3">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
             activeTrack === 'halloween' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
           }`}>
             <IconSparkles className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-xs font-semibold">Halloween Song (Piano)</div>
-            <div className="text-[10px] text-slate-400 font-normal">"Spooky, Scary Skeletons" synth motif</div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate">Halloween Song (Piano)</div>
+            <div className="text-[10px] text-slate-400 font-normal truncate">"Spooky, Scary Skeletons" synth motif</div>
           </div>
         </div>
-        {activeTrack === 'halloween' && <IconCheck className="w-4 h-4 text-amber-400" />}
+        {activeTrack === 'halloween' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -1657,15 +1742,15 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack }) => 
             : isDarkMode ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-100 hover:bg-slate-100'
         }`}
       >
-        <div className="flex items-center space-x-3">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
             activeTrack === 'off' ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-400'
           }`}>
             <IconVolumeOff className="w-4 h-4" />
           </div>
-          <span className="text-xs font-semibold">Mute / Off</span>
+          <span className="text-xs font-semibold truncate">Mute / Off</span>
         </div>
-        {activeTrack === 'off' && <IconCheck className="w-4 h-4 text-rose-400" />}
+        {activeTrack === 'off' && <IconCheck className="w-4 h-4 text-rose-400 shrink-0" />}
       </button>
     </div>
   </div>
@@ -1745,7 +1830,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Mins</span>
             </div>
             <div>
-              <span className="font-serif font-bold text-lg text-amber-500 block">
+              <span className={`font-serif font-bold text-lg text-amber-500 block`}>
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Secs</span>
@@ -1814,13 +1899,13 @@ function MainApp() {
   });
   const [openChimeMenuLocation, setOpenChimeMenuLocation] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isKilled, setIsKilled] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [isConfettiActive, setIsConfettiActive] = useState(false);
-  const [isKilled, setIsKilled] = useState(false);
 
   if (isKilled) {
-    throw new Error('Dashboard manually halted via Settings Kill Switch.');
+    throw new Error('Manual Kill Switch triggered due to performance drop.');
   }
 
   useEffect(() => {
@@ -1833,6 +1918,13 @@ function MainApp() {
   }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
 
   const confettiEndTimeRef = useRef(0);
+  const isConfettiActiveRef = useRef(false);
+  isConfettiActiveRef.current = isConfettiActive;
+  const resetConfettiPositionsRef = useRef(null);
+  const nowRef = useRef(now);
+  nowRef.current = now;
+  const targetTimeModeRef = useRef(targetTimeMode);
+  targetTimeModeRef.current = targetTimeMode;
   const dismissedHolidayWindowRef = useRef(null);
   const canvasRef = useRef(null);
   const settingsMenuRef = useRef(null);
@@ -1841,23 +1933,32 @@ function MainApp() {
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
   const triggerToast = useCallback((msg) => {
     setToastMessage(msg);
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
+  const currentCalendarDayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+
   const spotlightDefaultTrack = useMemo(() => {
+    const todayDate = new Date();
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
-      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
-      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+      const d = getDynamicHolidayDateForYear(e, todayDate.getFullYear());
+      return todayDate.getMonth() === d.getMonth() && todayDate.getDate() === d.getDate();
     });
     if (todayEvent) return todayEvent.defaultTrack || 'ambient';
     const sorted = [...HOLIDAY_CATALOG].sort(
-      (a, b) => getNextTargetDate(a, now, targetTimeMode) - getNextTargetDate(b, now, targetTimeMode)
+      (a, b) => getNextTargetDate(a, todayDate, targetTimeMode) - getNextTargetDate(b, todayDate, targetTimeMode)
     );
     return sorted[0]?.defaultTrack || 'ambient';
-  }, [now, targetTimeMode]);
+  }, [currentCalendarDayKey, targetTimeMode]);
 
   const {
     activeTrack,
@@ -1872,7 +1973,7 @@ function MainApp() {
   } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
 
   const handleSelectTrack = useCallback((trackId, msg) => {
-    selectTrack(trackId, msg);
+    selectTrack(trackId, msg, false, false);
     setOpenChimeMenuLocation(null);
   }, [selectTrack]);
 
@@ -1880,24 +1981,28 @@ function MainApp() {
     setIsConfettiActive((prev) => {
       if (prev) {
         confettiEndTimeRef.current = 0;
+        resetConfettiPositionsRef.current?.();
+        const curNow = nowRef.current;
+        const curMode = targetTimeModeRef.current;
         const activeWindow = HOLIDAY_CATALOG.find((ev) => {
-          const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
-          if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
-          const startHour = targetTimeMode === 'PM' ? 12 : 0;
-          return now.getHours() >= startHour && now.getHours() < 15;
+          const base = getDynamicHolidayDateForYear(ev, curNow.getFullYear());
+          if (curNow.getMonth() !== base.getMonth() || curNow.getDate() !== base.getDate()) return false;
+          const startHour = curMode === 'PM' ? 12 : 0;
+          return curNow.getHours() >= startHour && curNow.getHours() < 15;
         });
         if (activeWindow) {
-          dismissedHolidayWindowRef.current = `${activeWindow.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${targetTimeMode}`;
+          dismissedHolidayWindowRef.current = `${activeWindow.id}-${curNow.getFullYear()}-${curNow.getMonth()}-${curNow.getDate()}`;
         }
         triggerToast('Confetti stopped');
         return false;
       }
       dismissedHolidayWindowRef.current = null;
+      resetConfettiPositionsRef.current?.();
       confettiEndTimeRef.current = Date.now() + 8000;
       if (customToastMsg) triggerToast(customToastMsg);
       return true;
     });
-  }, [now, targetTimeMode, triggerToast]);
+  }, [triggerToast]);
 
   // Automatic holiday confetti window: 12:00 AM - 3:00 PM (when 12 AM selected) or 12:00 PM - 3:00 PM (when 12 PM selected)
   useEffect(() => {
@@ -1912,7 +2017,7 @@ function MainApp() {
     });
 
     if (matchingHoliday) {
-      const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${targetTimeMode}`;
+      const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
       if (dismissedHolidayWindowRef.current !== windowKey) {
         const windowEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, 0, 0, 0).getTime();
         if (confettiEndTimeRef.current < windowEnd) {
@@ -1927,9 +2032,9 @@ function MainApp() {
 
   const countdownMap = useMemo(() => {
     const map = {};
-    for (const item of HOLIDAY_CATALOG) {
+    HOLIDAY_CATALOG.forEach((item) => {
       map[item.id] = computeCountdown(item, now, targetTimeMode);
-    }
+    });
     return map;
   }, [now, targetTimeMode]);
 
@@ -1959,20 +2064,20 @@ function MainApp() {
       })
       .sort((a, b) => {
         if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
-        const infoA = countdownMap[a.id];
-        const infoB = countdownMap[b.id];
-        if (sortOrder === 'earliest' && infoA.isToday !== infoB.isToday) {
-          return infoA.isToday ? -1 : 1;
+        const aIsToday = Boolean(countdownMap[a.id]?.isToday);
+        const bIsToday = Boolean(countdownMap[b.id]?.isToday);
+        if (sortOrder === 'earliest' && aIsToday !== bIsToday) {
+          return aIsToday ? -1 : 1;
         }
-        const diffA = infoA.targetDate - now;
-        const diffB = infoB.targetDate - now;
+        const diffA = getNextTargetDate(a, now, targetTimeMode) - now;
+        const diffB = getNextTargetDate(b, now, targetTimeMode) - now;
         return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
       });
-  }, [activeCategory, searchQuery, sortOrder, now, countdownMap]);
+  }, [activeCategory, searchQuery, sortOrder, now, targetTimeMode, countdownMap]);
 
   const heroEvent = useMemo(() => {
     if (filteredEvents.length === 0) return null;
-    const todayEvent = filteredEvents.find((e) => countdownMap[e.id]?.isToday);
+    const todayEvent = filteredEvents.find((e) => Boolean(countdownMap[e.id]?.isToday));
     if (todayEvent && sortOrder === 'earliest') return todayEvent;
     return filteredEvents[0];
   }, [filteredEvents, sortOrder, countdownMap]);
@@ -1992,13 +2097,13 @@ function MainApp() {
     [fullscreenEvent, countdownMap]
   );
 
-  // Auto-switch track when spotlight or fullscreen holiday changes (unless user manually chose a track)
+  // Auto-switch track when spotlight or fullscreen holiday changes (unless user picked a track)
   useEffect(() => {
-    const currentEvent = fullscreenEvent || heroEvent;
-    if (currentEvent?.defaultTrack) {
-      selectTrack(currentEvent.defaultTrack, null, true);
+    if (fullscreenEvent) return;
+    if (heroEvent?.defaultTrack) {
+      selectTrack(heroEvent.defaultTrack, null, true);
     }
-  }, [heroEvent?.id, fullscreenEvent?.id, selectTrack]);
+  }, [heroEvent?.id, fullscreenEvent, selectTrack]);
 
   // Outside pointerdown & keyboard shortcuts ('Escape', 'm' mute toggle, 'c' confetti)
   useEffect(() => {
@@ -2013,9 +2118,13 @@ function MainApp() {
     const handleKeyDown = (e) => {
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (e.key === 'Escape') {
-        setOpenChimeMenuLocation(null);
-        setIsSettingsOpen(false);
-        setFullscreenEventId(null);
+        if (openChimeMenuLocation) {
+          setOpenChimeMenuLocation(null);
+        } else if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else if (fullscreenEventId) {
+          setFullscreenEventId(null);
+        }
       } else if (e.key.toLowerCase() === 'm') {
         togglePlayPause();
       } else if (e.key.toLowerCase() === 'c') {
@@ -2030,7 +2139,7 @@ function MainApp() {
       document.removeEventListener('pointerdown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [togglePlayPause, toggleConfettiWaterfall]);
+  }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId]);
 
   // Exact wall-clock second-boundary aligned tick loop
   useEffect(() => {
@@ -2069,12 +2178,21 @@ function MainApp() {
     };
   }, []);
 
-  // Sync html & body background color with theme to prevent white rubber-band overscroll on mobile
+  // Sync html & body background color with theme & lock background scroll during fullscreen
   useEffect(() => {
     const bgHex = isDarkMode ? '#020617' : '#f8fafc';
     document.documentElement.style.backgroundColor = bgHex;
     document.body.style.backgroundColor = bgHex;
   }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!fullscreenEventId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [fullscreenEventId]);
 
   // Interactive Particle & Confetti Canvas Effect
   useEffect(() => {
@@ -2085,11 +2203,32 @@ function MainApp() {
 
     let animationFrameId;
     const extraBurstParticles = [];
+    const MAX_BURST_PARTICLES = 150;
     const confettiColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
 
+    const particles = Array.from({ length: 60 }).map(() => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      radius: Math.random() * 2.5 + 1,
+      speedY: Math.random() * 0.8 + 0.4,
+      speedX: (Math.random() - 0.5) * 0.5,
+      vx: 0,
+      vy: 0
+    }));
+
     const resize = () => {
+      const prevW = canvas.width || window.innerWidth;
+      const prevH = canvas.height || window.innerHeight;
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      if (prevW > 0 && prevH > 0) {
+        const scaleX = canvas.width / prevW;
+        const scaleY = canvas.height / prevH;
+        particles.forEach((p) => {
+          p.x = Math.min(canvas.width, Math.max(0, p.x * scaleX));
+          p.y = Math.min(canvas.height, Math.max(0, p.y * scaleY));
+        });
+      }
     };
     resize();
     window.addEventListener('resize', resize);
@@ -2108,22 +2247,24 @@ function MainApp() {
       color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
     }));
 
-    const handleMouseMove = (e) => {
-      mouseRef.current.x = e.clientX;
-      mouseRef.current.y = e.clientY;
+    const resetConfetti = () => {
+      confettiParticles.forEach((c) => {
+        c.x = Math.random() * canvas.width;
+        c.y = Math.random() * -canvas.height - 20;
+      });
     };
+    resetConfettiPositionsRef.current = resetConfetti;
 
-    const handleMouseDown = (e) => {
-      mouseRef.current.isDown = true;
-      mouseRef.current.x = e.clientX;
-      mouseRef.current.y = e.clientY;
-
+    const spawnBurst = (clientX, clientY) => {
       for (let i = 0; i < 20; i++) {
+        if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
+          extraBurstParticles.shift();
+        }
         const angle = Math.random() * Math.PI * 2;
         const speed = Math.random() * 5 + 2;
         extraBurstParticles.push({
-          x: e.clientX,
-          y: e.clientY,
+          x: clientX,
+          y: clientY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           radius: Math.random() * 4 + 2,
@@ -2134,23 +2275,59 @@ function MainApp() {
       }
     };
 
+    const isInteractiveTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      return Boolean(target.closest('button, input, select, a, [role="dialog"], [role="menu"], nav'));
+    };
+
+    const handleMouseMove = (e) => {
+      mouseRef.current.x = e.clientX;
+      mouseRef.current.y = e.clientY;
+    };
+
+    const handleMouseDown = (e) => {
+      if (isInteractiveTarget(e.target)) return;
+      mouseRef.current.isDown = true;
+      mouseRef.current.x = e.clientX;
+      mouseRef.current.y = e.clientY;
+      spawnBurst(e.clientX, e.clientY);
+    };
+
     const handleMouseUp = () => {
       mouseRef.current.isDown = false;
+    };
+
+    const handleTouchStart = (e) => {
+      if (isInteractiveTarget(e.target)) return;
+      const touch = e.touches?.[0];
+      if (!touch) return;
+      mouseRef.current.isDown = true;
+      mouseRef.current.x = touch.clientX;
+      mouseRef.current.y = touch.clientY;
+      spawnBurst(touch.clientX, touch.clientY);
+    };
+
+    const handleTouchMove = (e) => {
+      const touch = e.touches?.[0];
+      if (!touch) return;
+      mouseRef.current.x = touch.clientX;
+      mouseRef.current.y = touch.clientY;
+    };
+
+    const handleTouchEnd = () => {
+      mouseRef.current.isDown = false;
+      mouseRef.current.x = -1000;
+      mouseRef.current.y = -1000;
     };
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mouseup', handleMouseUp);
-
-    const particles = Array.from({ length: 60 }).map(() => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
-      radius: Math.random() * 2.5 + 1,
-      speedY: Math.random() * 0.8 + 0.4,
-      speedX: (Math.random() - 0.5) * 0.5,
-      vx: 0,
-      vy: 0
-    }));
+    window.addEventListener('blur', handleMouseUp);
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('touchcancel', handleTouchEnd);
 
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2174,8 +2351,12 @@ function MainApp() {
           ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
           ctx.restore();
         });
-      } else if (isConfettiActive) {
-        setIsConfettiActive(false);
+      } else if (isConfettiActiveRef.current || confettiEndTimeRef.current > 0) {
+        confettiEndTimeRef.current = 0;
+        resetConfetti();
+        if (isConfettiActiveRef.current) {
+          setIsConfettiActive(false);
+        }
       }
 
       if (fxMode !== 'off') {
@@ -2245,20 +2426,29 @@ function MainApp() {
     render();
 
     return () => {
+      resetConfettiPositionsRef.current = null;
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [fxMode, isDarkMode, isConfettiActive]);
+  }, [fxMode, isDarkMode]);
 
   const handleOpenFullscreen = useCallback((item) => {
-    setOpenChimeMenuLocation(null);
     setIsSettingsOpen(false);
+    setOpenChimeMenuLocation(null);
     setFullscreenEventId(item.id);
+    if (item.defaultTrack) {
+      selectTrack(item.defaultTrack, null, false, true);
+    }
     triggerToast(`Fullscreen: ${item.title}`);
-  }, [triggerToast]);
+  }, [selectTrack, triggerToast]);
 
   const formattedLiveTime = useMemo(
     () =>
@@ -2297,6 +2487,54 @@ function MainApp() {
         * {
           scrollbar-width: thin;
           scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
+        }
+        @keyframes fpFadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes fpZoomIn {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes fpSlideUp {
+          from { opacity: 0; transform: translateY(0.75rem); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-in.fade-in {
+          animation: fpFadeIn 0.18s ease-out both;
+        }
+        .animate-in.zoom-in-95 {
+          animation: fpZoomIn 0.16s ease-out both;
+        }
+        .animate-in.slide-in-from-bottom-5 {
+          animation: fpSlideUp 0.2s ease-out both;
+        }
+        input[type="range"].fp-scrubber {
+          -webkit-appearance: none;
+          appearance: none;
+          height: 10px;
+          border-radius: 9999px;
+          touch-action: none;
+        }
+        input[type="range"].fp-scrubber::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          appearance: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 9999px;
+          background: #f59e0b;
+          border: 2px solid #ffffff;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+          cursor: pointer;
+        }
+        input[type="range"].fp-scrubber::-moz-range-thumb {
+          width: 20px;
+          height: 20px;
+          border-radius: 9999px;
+          background: #f59e0b;
+          border: 2px solid #ffffff;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+          cursor: pointer;
         }
         @media (orientation: landscape) and (max-height: 520px) {
           .fs-modal-root {
@@ -2421,8 +2659,9 @@ function MainApp() {
                 aria-expanded={openChimeMenuLocation === 'nav'}
                 aria-haspopup="menu"
                 onClick={() => {
-                  setIsSettingsOpen(false);
-                  setOpenChimeMenuLocation(openChimeMenuLocation === 'nav' ? null : 'nav');
+                  const next = openChimeMenuLocation === 'nav' ? null : 'nav';
+                  if (next) setIsSettingsOpen(false);
+                  setOpenChimeMenuLocation(next);
                 }}
                 className={`p-2.5 rounded-xl transition flex items-center space-x-2 text-xs font-semibold border ${
                   isAudioActuallyPlaying
@@ -2455,8 +2694,11 @@ function MainApp() {
                 aria-expanded={isSettingsOpen}
                 aria-haspopup="dialog"
                 onClick={() => {
-                  setOpenChimeMenuLocation(null);
-                  setIsSettingsOpen((prev) => !prev);
+                  setIsSettingsOpen((prev) => {
+                    const next = !prev;
+                    if (next) setOpenChimeMenuLocation(null);
+                    return next;
+                  });
                 }}
                 className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center space-x-2 transition shadow-sm ${
                   isSettingsOpen
@@ -2618,29 +2860,22 @@ function MainApp() {
 
                   {/* Kill Switch */}
                   <div className={`space-y-2 pt-3 border-t ${isDarkMode ? 'border-slate-800' : 'border-slate-200'}`}>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
-                      Emergency Controls
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsSettingsOpen(false);
-                        setIsKilled(true);
-                      }}
-                      className={`w-full p-3 rounded-xl border text-left transition flex items-center justify-between gap-3 ${
-                        isDarkMode
-                          ? 'bg-rose-950/30 border-rose-500/40 hover:bg-rose-950/50 text-rose-200'
-                          : 'bg-rose-50 border-rose-200 hover:bg-rose-100 text-rose-900'
-                      }`}
-                    >
+                    <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                      isDarkMode ? 'bg-rose-950/30 border-rose-500/30' : 'bg-rose-50 border-rose-200'
+                    }`}>
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-rose-500">Kill Switch</div>
+                        <div className="text-xs font-bold text-rose-400">Kill Switch</div>
                         <div className="text-[10px] text-slate-400">Just in case of a performance drop</div>
                       </div>
-                      <div className="w-8 h-8 rounded-lg bg-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm">
-                        <IconPower className="w-4 h-4" />
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsKilled(true)}
+                        className="px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-md transition flex items-center space-x-1.5 shrink-0"
+                      >
+                        <IconPower className="w-3.5 h-3.5" />
+                        <span>Kill Switch</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Media Player */}
@@ -2650,42 +2885,44 @@ function MainApp() {
                         Media Player
                       </span>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                        activeTrack !== 'off'
-                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-200 text-slate-600'
+                        isAudioActuallyPlaying
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
                       }`}>
-                        {activeTrack !== 'off' ? 'Playing' : 'Paused'}
+                        {isAudioActuallyPlaying ? 'Playing' : 'Paused'}
                       </span>
                     </div>
 
                     <div className={`p-3 rounded-xl border space-y-2.5 ${
                       isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-100/90 border-slate-200'
                     }`}>
-                      <div className="flex items-center space-x-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow-md">
-                          <IconSparkles className="w-4 h-4" />
+                      <div className="flex items-center space-x-3">
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow">
+                          <IconMusic className="w-4 h-4" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold truncate">
-                            {TRACK_LABELS[displayTrackId]}
+                            {TRACK_LABELS[displayTrackId] || 'Looping Chimes'}
                           </div>
                           <div className="text-[10px] text-slate-400 truncate">
-                            {TRACK_SUBTITLES[displayTrackId]}
+                            Festive Pulse • Chimes & Melodies
                           </div>
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <input
-                          type="range"
-                          aria-label="Track playback position"
-                          min={0}
-                          max={trackDuration}
-                          step={0.1}
-                          value={Math.min(playbackTime, trackDuration)}
-                          onChange={(e) => seekTrack(parseFloat(e.target.value))}
-                          className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-amber-500 bg-slate-700/60"
-                        />
+                        <div className="py-2 flex items-center">
+                          <input
+                            type="range"
+                            aria-label="Track timeline scrubber"
+                            min={0}
+                            max={trackDuration}
+                            step={0.1}
+                            value={Math.min(playbackTime, trackDuration)}
+                            onChange={(e) => seekTrack(parseFloat(e.target.value))}
+                            className="fp-scrubber w-full cursor-pointer accent-amber-500 bg-slate-700/60"
+                          />
+                        </div>
                         <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400">
                           <span>{formatTrackTime(playbackTime)}</span>
                           <span>{formatTrackTime(trackDuration)}</span>
@@ -2699,8 +2936,8 @@ function MainApp() {
                           onClick={() => cycleTrack(-1)}
                           className={`p-2 rounded-xl border transition ${
                             isDarkMode
-                              ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
-                              : 'bg-white border-slate-200 text-slate-700 hover:text-slate-950'
+                              ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-amber-500/40'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-amber-500/40'
                           }`}
                         >
                           <IconSkipBack className="w-4 h-4" />
@@ -2708,21 +2945,12 @@ function MainApp() {
 
                         <button
                           type="button"
-                          aria-label={activeTrack !== 'off' ? 'Pause audio' : 'Play audio'}
+                          aria-label={isAudioActuallyPlaying ? 'Pause' : 'Play'}
                           onClick={togglePlayPause}
-                          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center space-x-1.5 shadow-md transition"
+                          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow transition flex items-center space-x-1.5"
                         >
-                          {activeTrack !== 'off' ? (
-                            <>
-                              <IconPause className="w-4 h-4" />
-                              <span>Pause</span>
-                            </>
-                          ) : (
-                            <>
-                              <IconPlay className="w-4 h-4" />
-                              <span>Play</span>
-                            </>
-                          )}
+                          {isAudioActuallyPlaying ? <IconPause className="w-4 h-4" /> : <IconPlay className="w-4 h-4" />}
+                          <span>{isAudioActuallyPlaying ? 'Pause' : 'Play'}</span>
                         </button>
 
                         <button
@@ -2731,8 +2959,8 @@ function MainApp() {
                           onClick={() => cycleTrack(1)}
                           className={`p-2 rounded-xl border transition ${
                             isDarkMode
-                              ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
-                              : 'bg-white border-slate-200 text-slate-700 hover:text-slate-950'
+                              ? 'bg-slate-900 border-slate-700 text-slate-200 hover:border-amber-500/40'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-amber-500/40'
                           }`}
                         >
                           <IconSkipForward className="w-4 h-4" />
@@ -2909,17 +3137,17 @@ function MainApp() {
             </div>
           ) : (
             filteredEvents.map((item) => {
-              const itemTime = countdownMap[item.id];
+              const cd = countdownMap[item.id];
               return (
                 <HolidayCard
                   key={item.id}
                   item={item}
-                  days={itemTime.days}
-                  hours={itemTime.hours}
-                  minutes={itemTime.minutes}
-                  seconds={itemTime.seconds}
-                  isToday={itemTime.isToday}
-                  targetMs={itemTime.targetDate.getTime()}
+                  days={cd.days}
+                  hours={cd.hours}
+                  minutes={cd.minutes}
+                  seconds={cd.seconds}
+                  isToday={cd.isToday}
+                  targetMs={cd.targetDate.getTime()}
                   isDarkMode={isDarkMode}
                   onOpenFullscreen={handleOpenFullscreen}
                 />
@@ -2980,7 +3208,11 @@ function MainApp() {
               <button
                 aria-expanded={openChimeMenuLocation === 'fullscreen'}
                 aria-haspopup="menu"
-                onClick={() => setOpenChimeMenuLocation(openChimeMenuLocation === 'fullscreen' ? null : 'fullscreen')}
+                onClick={() => {
+                  const next = openChimeMenuLocation === 'fullscreen' ? null : 'fullscreen';
+                  if (next) setIsSettingsOpen(false);
+                  setOpenChimeMenuLocation(next);
+                }}
                 className="px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition shadow-lg"
               >
                 {isAudioActuallyPlaying ? (
@@ -2997,16 +3229,14 @@ function MainApp() {
                   activeTrack={activeTrack}
                   isDarkMode={true}
                   onSelectTrack={handleSelectTrack}
+                  isFullscreen={true}
                 />
               )}
             </div>
 
             <button
               aria-label="Exit fullscreen"
-              onClick={() => {
-                setOpenChimeMenuLocation(null);
-                setFullscreenEventId(null);
-              }}
+              onClick={() => setFullscreenEventId(null)}
               className="p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 transition shadow-lg"
             >
               <IconMinimize className="w-4 h-4 sm:w-6 sm:h-6" />
@@ -3094,9 +3324,14 @@ function MainApp() {
 }
 
 export default function App() {
+  const [resetKey, setResetKey] = useState(0);
+  const handleReset = useCallback(() => {
+    setResetKey((k) => k + 1);
+  }, []);
+
   return (
-    <ErrorBoundary>
-      <MainApp />
+    <ErrorBoundary onReset={handleReset}>
+      <MainApp key={resetKey} />
     </ErrorBoundary>
   );
 }
