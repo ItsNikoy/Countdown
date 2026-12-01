@@ -241,7 +241,7 @@ const getAstronomicalSolsticeDate = (year, isWinter) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 };
 
-// Infinite Lunar New Year via Browser ICU Astronomical Chinese Calendar
+// 1. Infinite Lunar New Year via Browser ICU Astronomical Chinese Calendar
 const getInfiniteLunarNewYear = (year) => {
   try {
     const fmt = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'numeric', day: 'numeric' });
@@ -261,7 +261,7 @@ const getInfiniteLunarNewYear = (year) => {
   return new Date(year, 1, 10, 0, 0, 0, 0);
 };
 
-// Infinite Diwali via Jean Meeus Astronomical New Moon (Kartika Amavasya)
+// 2. Infinite Diwali via Jean Meeus Astronomical New Moon (Kartika Amavasya)
 const getMeeusNewMoonUTC = (k) => {
   const T = k / 1236.85;
   const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
@@ -878,6 +878,10 @@ const getPngArtworkUrl = () => {
       ctx.stroke();
 
       ctx.beginPath();
+      ctx.moveTo(5, 3);
+      ctx.lineTo(5, 7);
+      ctx.moveTo(3, 5);
+      ctx.lineTo(7, 5);
       ctx.moveTo(6, 17);
       ctx.lineTo(6, 21);
       ctx.moveTo(4, 19);
@@ -1023,10 +1027,18 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     }
 
     activeNodesRef.current.forEach(({ osc, gain, filter }) => {
-      try { osc.stop(); } catch (e) {}
-      try { osc.disconnect(); } catch (e) {}
-      try { gain?.disconnect(); } catch (e) {}
-      try { filter?.disconnect(); } catch (e) {}
+      try {
+        osc.stop();
+      } catch (e) {}
+      try {
+        osc.disconnect();
+      } catch (e) {}
+      try {
+        gain?.disconnect();
+      } catch (e) {}
+      try {
+        filter?.disconnect();
+      } catch (e) {}
     });
     activeNodesRef.current = [];
 
@@ -1068,11 +1080,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     syncMediaMetadata(trackId, true);
     if (trackId === 'off') {
       setIsAudioActuallyPlaying(false);
-    } else {
-      setIsAudioActuallyPlaying(true);
-      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-        audioCtxRef.current.resume().catch(() => {});
-      }
+    } else if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
     }
     setActiveTrack(trackId);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1120,7 +1129,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
     syncMediaMetadata(target, false);
-    setIsAudioActuallyPlaying(true);
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
   }, [onNotify, syncMediaMetadata]);
@@ -1253,13 +1261,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       masterGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
       masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
       if (ctx.state !== 'running') {
-        ctx.resume().then(() => {
-          if (activeTrackRef.current !== 'off') {
-            setIsAudioActuallyPlaying(true);
-          }
-        }).catch(() => {});
-      } else {
-        setIsAudioActuallyPlaying(true);
+        ctx.resume().catch(() => {});
       }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
         bgAudioElRef.current.play().catch(() => {});
@@ -1510,6 +1512,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state !== 'running') {
           ctx.resume().catch(() => {});
+          setIsAudioActuallyPlaying(false);
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
           if (!chimeTimerRef.current) {
@@ -1830,7 +1833,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Mins</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg text-amber-500 block`}>
+              <span className="font-serif font-bold text-lg text-amber-500 block">
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Secs</span>
@@ -2118,13 +2121,9 @@ function MainApp() {
     const handleKeyDown = (e) => {
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (e.key === 'Escape') {
-        if (openChimeMenuLocation) {
-          setOpenChimeMenuLocation(null);
-        } else if (isSettingsOpen) {
-          setIsSettingsOpen(false);
-        } else if (fullscreenEventId) {
-          setFullscreenEventId(null);
-        }
+        setOpenChimeMenuLocation(null);
+        setIsSettingsOpen(false);
+        setFullscreenEventId(null);
       } else if (e.key.toLowerCase() === 'm') {
         togglePlayPause();
       } else if (e.key.toLowerCase() === 'c') {
@@ -2139,7 +2138,7 @@ function MainApp() {
       document.removeEventListener('pointerdown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId]);
+  }, [togglePlayPause, toggleConfettiWaterfall]);
 
   // Exact wall-clock second-boundary aligned tick loop
   useEffect(() => {
@@ -2898,7 +2897,7 @@ function MainApp() {
                     }`}>
                       <div className="flex items-center space-x-3">
                         <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow">
-                          <IconMusic className="w-4 h-4" />
+                          <IconSparkles className="w-4 h-4 animate-pulse" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold truncate">
