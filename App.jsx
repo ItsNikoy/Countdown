@@ -211,7 +211,6 @@ const getNthWeekdayOfMonth = (year, monthZeroIndexed, weekday, nth) => {
   return new Date(year, monthZeroIndexed, 1 + offset + (nth - 1) * 7, 0, 0, 0, 0);
 };
 
-// Anonymous Gregorian algorithm (Meeus/Jones/Butcher)
 const getEasterSunday = (year) => {
   const a = year % 19;
   const b = Math.floor(year / 100);
@@ -230,7 +229,6 @@ const getEasterSunday = (year) => {
   return new Date(year, month, day, 0, 0, 0, 0);
 };
 
-// Jean Meeus Astronomical Solstice Approximation (using local calendar date)
 const getAstronomicalSolsticeDate = (year, isWinter) => {
   const y = (year - 2000) / 1000;
   const jde0 = isWinter
@@ -241,7 +239,6 @@ const getAstronomicalSolsticeDate = (year, isWinter) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 };
 
-// 1. Infinite Lunar New Year via Browser ICU Astronomical Chinese Calendar
 const getInfiniteLunarNewYear = (year) => {
   try {
     const fmt = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'numeric', day: 'numeric' });
@@ -261,17 +258,28 @@ const getInfiniteLunarNewYear = (year) => {
   return new Date(year, 1, 10, 0, 0, 0, 0);
 };
 
-// 2. Infinite Diwali via Jean Meeus Astronomical New Moon (Kartika Amavasya)
 const getMeeusNewMoonUTC = (k) => {
   const T = k / 1236.85;
-  const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const T4 = T3 * T;
   const rad = Math.PI / 180;
-  let JDE = 2451550.09766 + 29.530588861 * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4;
+  let JDE =
+    2451550.09766 +
+    29.530588861 * k +
+    0.00015437 * T2 -
+    0.000000150 * T3 +
+    0.00000000073 * T4;
   const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2) * rad;
   const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2) * rad;
   const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2) * rad;
-  JDE += -0.40720 * Math.sin(Mp) + 0.17241 * Math.sin(M) + 0.01608 * Math.sin(2 * Mp)
-       + 0.01039 * Math.sin(2 * F) + 0.00739 * Math.sin(Mp - M) - 0.00514 * Math.sin(Mp + M);
+  JDE +=
+    -0.40720 * Math.sin(Mp) +
+    0.17241 * Math.sin(M) +
+    0.01608 * Math.sin(2 * Mp) +
+    0.01039 * Math.sin(2 * F) +
+    0.00739 * Math.sin(Mp - M) -
+    0.00514 * Math.sin(Mp + M);
   return new Date((JDE - 2440587.5) * 86400000);
 };
 
@@ -279,8 +287,9 @@ const getInfiniteDiwali = (year) => {
   const kApprox = Math.round((year + 0.82 - 2000) * 12.3685);
   for (let dk = -1; dk <= 1; dk++) {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
-    const istDate = new Date(nm.getTime() + 5.5 * 3600000); // IST (UTC+5:30)
-    const m = istDate.getUTCMonth(), d = istDate.getUTCDate();
+    const istDate = new Date(nm.getTime() + 5.5 * 3600000);
+    const m = istDate.getUTCMonth();
+    const d = istDate.getUTCDate();
     if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 16) || (m === 10 && d <= 21))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
@@ -289,21 +298,21 @@ const getInfiniteDiwali = (year) => {
 };
 
 const getDynamicHolidayDateForYear = (eventObj, year) => {
-  if (!eventObj) return new Date(year, 0, 1);
+  if (!eventObj) return new Date(year, 0, 1, 0, 0, 0, 0);
 
   switch (eventObj.rule) {
     case 'lunar-ny':
       return getInfiniteLunarNewYear(year);
     case 'family-day':
-      return getNthWeekdayOfMonth(year, 1, 1, 3); // 3rd Monday in Feb
+      return getNthWeekdayOfMonth(year, 1, 1, 3);
     case 'dst-start': {
-      const d = getNthWeekdayOfMonth(year, 2, 0, 2); // 2nd Sunday in March
+      const d = getNthWeekdayOfMonth(year, 2, 0, 2);
       return new Date(new Date(year, 2, d.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
     case 'easter':
       return getEasterSunday(year);
     case 'mothers-day':
-      return getNthWeekdayOfMonth(year, 4, 0, 2); // 2nd Sunday in May
+      return getNthWeekdayOfMonth(year, 4, 0, 2);
     case 'victoria-day': {
       const may25 = new Date(year, 4, 25, 0, 0, 0, 0);
       const dayOfWeek = may25.getDay();
@@ -311,28 +320,37 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
       return new Date(year, 4, 25 - diff, 0, 0, 0, 0);
     }
     case 'fathers-day':
-      return getNthWeekdayOfMonth(year, 5, 0, 3); // 3rd Sunday in June
+      return getNthWeekdayOfMonth(year, 5, 0, 3);
     case 'summer-solstice':
       return getAstronomicalSolsticeDate(year, false);
     case 'thanksgiving-ca':
-      return getNthWeekdayOfMonth(year, 9, 1, 2); // 2nd Monday in Oct
+      return getNthWeekdayOfMonth(year, 9, 1, 2);
     case 'dst-end': {
-      const d = getNthWeekdayOfMonth(year, 10, 0, 1); // 1st Sunday in Nov
+      const d = getNthWeekdayOfMonth(year, 10, 0, 1);
       return new Date(new Date(year, 10, d.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
     case 'diwali':
       return getInfiniteDiwali(year);
     case 'thanksgiving-us':
-      return getNthWeekdayOfMonth(year, 10, 4, 4); // 4th Thursday in Nov
+      return getNthWeekdayOfMonth(year, 10, 4, 4);
     case 'winter-solstice':
       return getAstronomicalSolsticeDate(year, true);
     default: {
       if (typeof eventObj.month === 'number' && typeof eventObj.day === 'number') {
         return new Date(year, eventObj.month, eventObj.day, 0, 0, 0, 0);
       }
-      return new Date(year, 0, 1);
+      return new Date(year, 0, 1, 0, 0, 0, 0);
     }
   }
+};
+
+const applyTargetTimeOfDay = (dateObj, eventObj, targetTimeMode) => {
+  const base = dateObj instanceof Date && !isNaN(dateObj.getTime()) ? dateObj : new Date();
+  if (eventObj?.isDST) {
+    return new Date(base.getTime());
+  }
+  const hour = targetTimeMode === 'PM' ? 12 : 0;
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), hour, 0, 0, 0);
 };
 
 const HOLIDAY_CATALOG = [
@@ -344,6 +362,7 @@ const HOLIDAY_CATALOG = [
     day: 1,
     icon: 'Bell',
     defaultTrack: 'song',
+    defaultFx: 'fireworks',
     description: 'Fresh beginnings, new goals, and worldwide celebrations welcoming the new year.',
     quote: 'Tomorrow is the first blank page of a 365-page book. Write a good one.',
     themeBg: 'from-amber-950 via-slate-900 to-indigo-950'
@@ -355,6 +374,7 @@ const HOLIDAY_CATALOG = [
     rule: 'lunar-ny',
     icon: 'Flame',
     defaultTrack: 'ambient',
+    defaultFx: 'embers',
     description: 'Spring Festival celebrating family reunions, red envelopes, lanterns, and good fortune.',
     quote: 'May prosperity and happiness follow you wherever you go.',
     themeBg: 'from-red-950 via-slate-900 to-amber-950'
@@ -367,6 +387,7 @@ const HOLIDAY_CATALOG = [
     day: 14,
     icon: 'Heart',
     defaultTrack: 'ambient',
+    defaultFx: 'hearts',
     description: 'A romantic day celebrating love, affection, chocolates, and appreciation.',
     quote: 'Where there is love there is life.',
     themeBg: 'from-rose-950 via-slate-900 to-pink-950'
@@ -378,6 +399,7 @@ const HOLIDAY_CATALOG = [
     rule: 'family-day',
     icon: 'Heart',
     defaultTrack: 'ambient',
+    defaultFx: 'hearts',
     description: 'A dedicated holiday to celebrate togetherness, appreciation, and spending quality time with loved ones.',
     quote: 'Family is not an important thing. It’s everything.',
     themeBg: 'from-sky-950 via-slate-900 to-indigo-950'
@@ -390,6 +412,7 @@ const HOLIDAY_CATALOG = [
     isDST: true,
     icon: 'Compass',
     defaultTrack: 'ambient',
+    defaultFx: 'petals',
     description: 'Spring forward 1 hour at 2:00 AM! Enjoy an extra hour of evening daylight as summer approaches.',
     quote: 'Spring forward, fall back — step into brighter longer days.',
     themeBg: 'from-amber-950 via-orange-950 to-slate-950'
@@ -402,6 +425,7 @@ const HOLIDAY_CATALOG = [
     day: 17,
     icon: 'Sparkles',
     defaultTrack: 'ambient',
+    defaultFx: 'shamrocks',
     description: 'Celebrating Irish culture, shamrocks, parades, and all things green.',
     quote: 'May your troubles be less and your blessings be more.',
     themeBg: 'from-emerald-950 via-slate-900 to-teal-950'
@@ -413,6 +437,7 @@ const HOLIDAY_CATALOG = [
     rule: 'easter',
     icon: 'Sparkles',
     defaultTrack: 'ambient',
+    defaultFx: 'petals',
     description: 'A global celebration of renewal, spring, family gatherings, and egg hunts.',
     quote: 'Spring is nature’s way of saying, ‘Let’s party!’',
     themeBg: 'from-yellow-950 via-slate-900 to-emerald-950'
@@ -425,6 +450,7 @@ const HOLIDAY_CATALOG = [
     day: 1,
     icon: 'PartyPopper',
     defaultTrack: 'ambient',
+    defaultFx: 'petals',
     description: 'A day filled with playful pranks, harmless jokes, laughter, and lighthearted trickery!',
     quote: 'Laughter is timeless, imagination has no age, and dreams are forever.',
     themeBg: 'from-purple-950 via-slate-900 to-amber-950'
@@ -437,6 +463,7 @@ const HOLIDAY_CATALOG = [
     day: 22,
     icon: 'Globe',
     defaultTrack: 'ambient',
+    defaultFx: 'petals',
     description: 'A global movement celebrating environmental protection and nature.',
     quote: 'The earth has music for those who listen.',
     themeBg: 'from-emerald-950 via-slate-900 to-blue-950'
@@ -448,6 +475,7 @@ const HOLIDAY_CATALOG = [
     rule: 'mothers-day',
     icon: 'Heart',
     defaultTrack: 'ambient',
+    defaultFx: 'hearts',
     description: 'A special day honoring mothers, maternal bonds, and the influential role of mothers in society.',
     quote: 'All that I am, or hope to be, I owe to my angel mother.',
     themeBg: 'from-rose-950 via-pink-900 to-slate-950'
@@ -459,6 +487,7 @@ const HOLIDAY_CATALOG = [
     rule: 'victoria-day',
     icon: 'PartyPopper',
     defaultTrack: 'ambient',
+    defaultFx: 'fireworks',
     description: "Celebrating Sovereign Queen Victoria's birthday, marking the unofficial kickoff of summer with fireworks, outdoor gatherings, and long weekend festivities.",
     quote: 'May the sun shine warm upon your face and laughter light your holiday.',
     themeBg: 'from-indigo-950 via-purple-900 to-slate-950'
@@ -470,6 +499,7 @@ const HOLIDAY_CATALOG = [
     rule: 'fathers-day',
     icon: 'Heart',
     defaultTrack: 'ambient',
+    defaultFx: 'hearts',
     description: 'A day honoring fathers, fatherhood, paternal bonds, and the guidance of father figures.',
     quote: 'A father is someone you look up to no matter how tall you grow.',
     themeBg: 'from-blue-950 via-slate-900 to-cyan-950'
@@ -481,6 +511,7 @@ const HOLIDAY_CATALOG = [
     rule: 'summer-solstice',
     icon: 'Compass',
     defaultTrack: 'ambient',
+    defaultFx: 'embers',
     description: 'The longest day of the year celebrated with bonfires, music, and summer warmth.',
     quote: 'Live in the sunshine, swim the sea, drink the wild air.',
     themeBg: 'from-amber-950 via-slate-900 to-yellow-950'
@@ -493,6 +524,7 @@ const HOLIDAY_CATALOG = [
     day: 1,
     icon: 'PartyPopper',
     defaultTrack: 'ambient',
+    defaultFx: 'fireworks',
     description: 'Celebrating the anniversary of Confederation with national pride, parades, fireworks, and festivities across the nation.',
     quote: 'Canada is the linchpin of the English-speaking world.',
     themeBg: 'from-red-950 via-slate-900 to-rose-950'
@@ -504,6 +536,7 @@ const HOLIDAY_CATALOG = [
     rule: 'thanksgiving-ca',
     icon: 'Utensils',
     defaultTrack: 'ambient',
+    defaultFx: 'leaves',
     description: 'An autumn celebration giving thanks for the autumn harvest, family gatherings, and traditions across Canada.',
     quote: 'Gratitude turns what we have into enough.',
     themeBg: 'from-red-950 via-amber-900 to-slate-950'
@@ -516,6 +549,7 @@ const HOLIDAY_CATALOG = [
     day: 31,
     icon: 'Sparkles',
     defaultTrack: 'halloween',
+    defaultFx: 'spooky',
     description: 'Spooky costumes, pumpkin carving, and trick-or-treating fun.',
     quote: 'Double, double toil and trouble; Fire burn and caldron bubble.',
     themeBg: 'from-orange-950 via-slate-900 to-purple-950'
@@ -528,6 +562,7 @@ const HOLIDAY_CATALOG = [
     isDST: true,
     icon: 'Compass',
     defaultTrack: 'ambient',
+    defaultFx: 'leaves',
     description: 'Fall back 1 hour at 2:00 AM! Enjoy an extra hour of sleep as winter approaches.',
     quote: 'An extra hour of restful sleep as autumn settles in.',
     themeBg: 'from-slate-950 via-indigo-950 to-blue-950'
@@ -539,6 +574,7 @@ const HOLIDAY_CATALOG = [
     rule: 'diwali',
     icon: 'Flame',
     defaultTrack: 'ambient',
+    defaultFx: 'embers',
     description: 'The festival of lights symbolizing victory of light over darkness.',
     quote: 'May the lights illuminate your life with happiness and prosperity.',
     themeBg: 'from-amber-900 via-rose-950 to-slate-900'
@@ -551,6 +587,7 @@ const HOLIDAY_CATALOG = [
     day: 11,
     icon: 'Heart',
     defaultTrack: 'ambient',
+    defaultFx: 'poppies',
     description: 'A solemn day of honor to remember and tribute all armed forces members who died in the line of duty.',
     quote: 'Lest we forget.',
     themeBg: 'from-slate-950 via-red-950 to-slate-900'
@@ -562,6 +599,7 @@ const HOLIDAY_CATALOG = [
     rule: 'thanksgiving-us',
     icon: 'Utensils',
     defaultTrack: 'ambient',
+    defaultFx: 'leaves',
     description: 'Expressing gratitude with family, traditional feasts, autumn football, and harvest gatherings in the United States.',
     quote: 'Give thanks for all the harvest blessings.',
     themeBg: 'from-amber-950 via-amber-900 to-slate-900'
@@ -573,6 +611,7 @@ const HOLIDAY_CATALOG = [
     rule: 'winter-solstice',
     icon: 'Compass',
     defaultTrack: 'song',
+    defaultFx: 'snow',
     description: 'The shortest day and longest night of the year, marking the return of light.',
     quote: 'In the depth of winter, I finally learned that within me there lay an invincible summer.',
     themeBg: 'from-blue-950 via-slate-900 to-indigo-950'
@@ -585,6 +624,7 @@ const HOLIDAY_CATALOG = [
     day: 24,
     icon: 'TreePine',
     defaultTrack: 'song',
+    defaultFx: 'snow',
     description: 'The magical night before Christmas filled with anticipation, family, carols, and cozy warmth.',
     quote: 'Twas the night before Christmas...',
     themeBg: 'from-emerald-950 via-slate-900 to-rose-950'
@@ -597,6 +637,7 @@ const HOLIDAY_CATALOG = [
     day: 25,
     icon: 'TreePine',
     defaultTrack: 'song',
+    defaultFx: 'snow',
     description: 'A global festival of joy, family gatherings, giving, and festive warmth.',
     quote: 'Peace on earth and goodwill to all.',
     themeBg: 'from-emerald-900 via-slate-900 to-rose-950'
@@ -609,6 +650,7 @@ const HOLIDAY_CATALOG = [
     day: 26,
     icon: 'Gift',
     defaultTrack: 'song',
+    defaultFx: 'snow',
     description: 'Post-Christmas tradition of shopping deals, relaxation, and sharing blessings.',
     quote: 'Generosity is the heart of every holiday.',
     themeBg: 'from-blue-950 via-slate-900 to-teal-950'
@@ -621,39 +663,26 @@ const HOLIDAY_CATALOG = [
     day: 31,
     icon: 'Bell',
     defaultTrack: 'song',
+    defaultFx: 'fireworks',
     description: 'Countdowns, fireworks, toasts, and celebrating memories of the passing year as midnight approaches.',
     quote: 'Cheers to a new year and another chance for us to get it right.',
     themeBg: 'from-purple-950 via-amber-950 to-slate-950'
   }
 ];
 
-const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
-  const target = new Date(baseDate.getTime());
-  if (isNaN(target.getTime())) return new Date();
-
-  const isDST = Boolean(
-    eventObj &&
-    (eventObj.isDST || eventObj.id === 'dst-start' || eventObj.id === 'dst-end' || eventObj.title?.includes('Daylight Saving'))
-  );
-
-  if (isDST) {
-    if (eventObj.id === 'dst-start' || eventObj.rule === 'dst-start') {
-      return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
-    }
-    if (eventObj.id === 'dst-end' || eventObj.rule === 'dst-end') {
-      return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
-    }
-    target.setHours(2, 0, 0, 0);
-    return target;
-  }
-
-  if (targetTimeMode === 'PM') {
-    target.setHours(12, 0, 0, 0);
-    return target;
-  }
-
-  target.setHours(0, 0, 0, 0);
-  return target;
+const FX_PRESET_LABELS = {
+  auto: 'Auto (Holiday)',
+  snow: 'Snow',
+  stars: 'Stars',
+  hearts: 'Hearts',
+  leaves: 'Leaves',
+  fireworks: 'Fireworks',
+  embers: 'Embers',
+  petals: 'Petals',
+  spooky: 'Spooky Bats',
+  shamrocks: 'Shamrocks',
+  poppies: 'Poppies',
+  off: 'Off'
 };
 
 const getNextTargetDate = (eventObj, now, targetTimeMode) => {
@@ -747,21 +776,21 @@ const SPOOKY_SKELETONS_MELODY = [
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 392.00, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 293.66, duration: 0.55 }, { note: 0.001,  duration: 0.15 },
+  { note: 293.66, duration: 0.55 }, { note: 0.001, duration: 0.15 },
 
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 293.66, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 261.63, duration: 0.55 }, { note: 0.001,  duration: 0.20 },
+  { note: 261.63, duration: 0.55 }, { note: 0.001, duration: 0.20 },
 
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 392.00, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 293.66, duration: 0.55 }, { note: 0.001,  duration: 0.15 },
+  { note: 293.66, duration: 0.55 }, { note: 0.001, duration: 0.15 },
 
   { note: 392.00, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 311.13, duration: 0.22 }, { note: 293.66, duration: 0.28 },
-  { note: 261.63, duration: 0.70 }, { note: 0.001,  duration: 0.35 }
+  { note: 261.63, duration: 0.70 }, { note: 0.001, duration: 0.35 }
 ];
 
 const TRACK_DURATIONS = {
@@ -911,7 +940,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const bgAudioElRef = useRef(null);
   const carrierAudioElRef = useRef(null);
   const activeNodesRef = useRef([]);
-  const keepAliveOscRef = useRef(null);
   const chimeTimerRef = useRef(null);
   const loopAnchorCtxTimeRef = useRef(null);
   const pausedElapsedRef = useRef(0);
@@ -1027,18 +1055,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     }
 
     activeNodesRef.current.forEach(({ osc, gain, filter }) => {
-      try {
-        osc.stop();
-      } catch (e) {}
-      try {
-        osc.disconnect();
-      } catch (e) {}
-      try {
-        gain?.disconnect();
-      } catch (e) {}
-      try {
-        filter?.disconnect();
-      } catch (e) {}
+      try { osc.stop(); } catch (e) {}
+      try { osc.disconnect(); } catch (e) {}
+      try { gain?.disconnect(); } catch (e) {}
+      try { filter?.disconnect(); } catch (e) {}
     });
     activeNodesRef.current = [];
 
@@ -1080,8 +1100,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     syncMediaMetadata(trackId, true);
     if (trackId === 'off') {
       setIsAudioActuallyPlaying(false);
-    } else if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().catch(() => {});
+    } else {
+      setIsAudioActuallyPlaying(true);
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
     }
     setActiveTrack(trackId);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1128,6 +1151,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     manualTrackOverrideRef.current = true;
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
+    setIsAudioActuallyPlaying(true);
     syncMediaMetadata(target, false);
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1227,7 +1251,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const ctx = audioCtxRef.current;
     if (ctx && !masterGainRef.current) {
       const mGain = ctx.createGain();
-      mGain.gain.setValueAtTime(activeTrackRef.current === 'off' ? 0 : 1, ctx.currentTime);
+      mGain.gain.setValueAtTime(0, ctx.currentTime);
+      if (activeTrackRef.current !== 'off') {
+        mGain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.04);
+      }
 
       if (typeof ctx.createMediaStreamDestination === 'function') {
         try {
@@ -1259,26 +1286,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     if (ctx && masterGainRef.current && activeTrackRef.current !== 'off') {
       masterGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
-      masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
+      masterGainRef.current.gain.setValueAtTime(0.001, ctx.currentTime);
+      masterGainRef.current.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.04);
       if (ctx.state !== 'running') {
         ctx.resume().catch(() => {});
       }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
         bgAudioElRef.current.play().catch(() => {});
       }
-    }
-
-    if (ctx && !keepAliveOscRef.current) {
-      try {
-        const silentOsc = ctx.createOscillator();
-        const silentGain = ctx.createGain();
-        silentOsc.frequency.setValueAtTime(10, ctx.currentTime);
-        silentGain.gain.setValueAtTime(0.00001, ctx.currentTime);
-        silentOsc.connect(silentGain);
-        silentGain.connect(mediaDestRef.current || ctx.destination);
-        silentOsc.start();
-        keepAliveOscRef.current = silentOsc;
-      } catch (e) {}
     }
 
     if ('mediaSession' in navigator && !mediaSessionInitializedRef.current) {
@@ -1304,7 +1319,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     return ctx;
   }, [syncMediaMetadata]);
 
-  const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.22, useLowpass = false) => {
+  const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.16, useLowpass = true) => {
     const ctx = audioCtxRef.current;
     const dest = masterGainRef.current || ctx?.destination;
     if (!ctx || !dest || freq <= 0.01) return;
@@ -1313,7 +1328,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const targetNode = filterNode || dest;
     if (filterNode) {
       filterNode.type = 'lowpass';
-      filterNode.frequency.setValueAtTime(Math.min(freq * 4, 3200), startTime);
+      filterNode.frequency.setValueAtTime(Math.min(freq * 3.5, 2200), startTime);
       filterNode.connect(dest);
     }
 
@@ -1323,7 +1338,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     oscMain.frequency.setValueAtTime(freq, startTime);
 
     gainMain.gain.setValueAtTime(0.0001, startTime);
-    gainMain.gain.linearRampToValueAtTime(vol, startTime + 0.015);
+    gainMain.gain.linearRampToValueAtTime(vol, startTime + 0.025);
     gainMain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.9);
 
     oscMain.connect(gainMain);
@@ -1348,7 +1363,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       oscOvertone.frequency.setValueAtTime(freq * harmonicRatio, startTime);
 
       gainOvertone.gain.setValueAtTime(0.0001, startTime);
-      gainOvertone.gain.linearRampToValueAtTime(vol * harmonicGain, startTime + 0.01);
+      gainOvertone.gain.linearRampToValueAtTime(vol * harmonicGain, startTime + 0.02);
       gainOvertone.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.2);
 
       oscOvertone.connect(gainOvertone);
@@ -1402,7 +1417,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         while (nextNoteTimeRef.current < ctx.currentTime + scheduleAheadTime) {
           if (trackType === 'ambient') {
             const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
-            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, false);
+            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, true);
             nextNoteTimeRef.current += 0.65;
             if (ctx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
               loopAnchorCtxTimeRef.current = loopAnchorCtxTimeRef.current + TRACK_DURATIONS.ambient;
@@ -1426,7 +1441,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
               if (item.note > 10) {
                 const voiceDur = Math.max(stepDur, (item.sustain || stepDur)) * 1.35;
-                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, false);
+                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, true);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % MERRY_CHRISTMAS_MELODY.length;
@@ -1448,7 +1463,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
               firstNoteRemainingRef.current = null;
 
               if (item.note > 10) {
-                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, 2, 0.28, true);
+                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.24, 2, 0.22, true);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % SPOOKY_SKELETONS_MELODY.length;
@@ -1512,7 +1527,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state !== 'running') {
           ctx.resume().catch(() => {});
-          setIsAudioActuallyPlaying(false);
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
           if (!chimeTimerRef.current) {
@@ -1546,11 +1560,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   useEffect(() => {
     return () => {
       stopAudioLoop();
-      if (keepAliveOscRef.current) {
-        try { keepAliveOscRef.current.stop(); } catch (e) {}
-        try { keepAliveOscRef.current.disconnect(); } catch (e) {}
-        keepAliveOscRef.current = null;
-      }
       if (bgAudioElRef.current) {
         try { bgAudioElRef.current.pause(); } catch (e) {}
         try { bgAudioElRef.current.srcObject = null; } catch (e) {}
@@ -1833,7 +1842,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Mins</span>
             </div>
             <div>
-              <span className="font-serif font-bold text-lg text-amber-500 block">
+              <span className={`font-serif font-bold text-lg text-amber-500 block`}>
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Secs</span>
@@ -1895,9 +1904,11 @@ function MainApp() {
   const [fxMode, setFxMode] = useState(() => {
     try {
       const saved = localStorage.getItem('festive_pulse_fx_mode');
-      return ['snow', 'stars', 'off'].includes(saved) ? saved : 'snow';
+      return ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(saved)
+        ? saved
+        : 'auto';
     } catch (e) {
-      return 'snow';
+      return 'auto';
     }
   });
   const [openChimeMenuLocation, setOpenChimeMenuLocation] = useState(null);
@@ -1911,6 +1922,20 @@ function MainApp() {
     throw new Error('Manual Kill Switch triggered due to performance drop.');
   }
 
+  // Live 1-second clock tick aligned to exact wall-clock seconds
+  useEffect(() => {
+    let timeoutId;
+    const tick = () => {
+      const current = new Date();
+      setNow(current);
+      const msToNextSecond = 1000 - current.getMilliseconds();
+      timeoutId = setTimeout(tick, msToNextSecond + 5);
+    };
+    tick();
+    return () => clearTimeout(timeoutId);
+  }, []);
+
+  // Persist user preferences
   useEffect(() => {
     try {
       localStorage.setItem('festive_pulse_target_time_mode', targetTimeMode);
@@ -2007,7 +2032,7 @@ function MainApp() {
     });
   }, [triggerToast]);
 
-  // Automatic holiday confetti window: 12:00 AM - 3:00 PM (when 12 AM selected) or 12:00 PM - 3:00 PM (when 12 PM selected)
+  // Automatic holiday confetti window
   useEffect(() => {
     const startHour = targetTimeMode === 'PM' ? 12 : 0;
     const endHour = 15;
@@ -2100,100 +2125,73 @@ function MainApp() {
     [fullscreenEvent, countdownMap]
   );
 
-  // Auto-switch track when spotlight or fullscreen holiday changes (unless user picked a track)
-  useEffect(() => {
-    if (fullscreenEvent) return;
-    if (heroEvent?.defaultTrack) {
-      selectTrack(heroEvent.defaultTrack, null, true);
-    }
-  }, [heroEvent?.id, fullscreenEvent, selectTrack]);
+  const effectiveFxMode = useMemo(() => {
+    if (fxMode === 'off') return 'off';
+    if (fxMode !== 'auto') return fxMode;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    return activeHoliday?.defaultFx || 'snow';
+  }, [fxMode, fullscreenEvent, heroEvent]);
 
-  // Outside pointerdown & keyboard shortcuts ('Escape', 'm' mute toggle, 'c' confetti)
+  // Outside click dismissal for popovers & settings menu
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
-      const inNavChime = navChimeMenuRef.current && navChimeMenuRef.current.contains(e.target);
-      const inFs = fsChimeMenuRef.current && fsChimeMenuRef.current.contains(e.target);
-      if (!inSettings) setIsSettingsOpen(false);
-      if (!inNavChime && !inFs) setOpenChimeMenuLocation(null);
-    };
-
-    const handleKeyDown = (e) => {
-      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-      if (e.key === 'Escape') {
-        setOpenChimeMenuLocation(null);
+    const handlePointerDown = (e) => {
+      const target = e.target;
+      if (isSettingsOpen && settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
         setIsSettingsOpen(false);
-        setFullscreenEventId(null);
-      } else if (e.key.toLowerCase() === 'm') {
-        togglePlayPause();
-      } else if (e.key.toLowerCase() === 'c') {
-        toggleConfettiWaterfall('Celebration Confetti!');
+      }
+      if (openChimeMenuLocation === 'nav' && navChimeMenuRef.current && !navChimeMenuRef.current.contains(target)) {
+        setOpenChimeMenuLocation(null);
+      }
+      if (openChimeMenuLocation === 'fullscreen' && fsChimeMenuRef.current && !fsChimeMenuRef.current.contains(target)) {
+        setOpenChimeMenuLocation(null);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [isSettingsOpen, openChimeMenuLocation]);
+
+  // Keyboard shortcuts: C (confetti), M (mute/unmute), Escape (close menus first, then fullscreen)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+      if (isTyping) return;
+
+      if (e.key === 'Escape') {
+        if (openChimeMenuLocation) {
+          setOpenChimeMenuLocation(null);
+        } else if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else if (fullscreenEventId) {
+          setFullscreenEventId(null);
+        }
+      } else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        toggleConfettiWaterfall('Confetti toggled with shortcut [C]');
+      } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (activeTrack === 'off') {
+          const target = spotlightDefaultTrack || 'ambient';
+          selectTrack(target, `${TRACK_LABELS[target]} Active [M]`, false, true);
+        } else {
+          selectTrack('off', 'Chimes Muted [M]');
+        }
       }
     };
 
-    document.addEventListener('pointerdown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    fullscreenEventId,
+    openChimeMenuLocation,
+    isSettingsOpen,
+    activeTrack,
+    spotlightDefaultTrack,
+    selectTrack,
+    toggleConfettiWaterfall
+  ]);
 
-    return () => {
-      document.removeEventListener('pointerdown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [togglePlayPause, toggleConfettiWaterfall]);
-
-  // Exact wall-clock second-boundary aligned tick loop
-  useEffect(() => {
-    let timeoutId;
-    let isCancelled = false;
-
-    const getSnappedNow = () => new Date(Math.floor(Date.now() / 1000) * 1000);
-
-    const scheduleNextTick = () => {
-      const currentMs = Date.now();
-      const msUntilNextSecond = 1000 - (currentMs % 1000) + 15;
-      timeoutId = setTimeout(() => {
-        if (isCancelled) return;
-        setNow(getSnappedNow());
-        scheduleNextTick();
-      }, msUntilNextSecond);
-    };
-
-    setNow(getSnappedNow());
-    scheduleNextTick();
-
-    const handleVisibilitySync = () => {
-      if (document.visibilityState === 'visible') {
-        setNow(getSnappedNow());
-        clearTimeout(timeoutId);
-        scheduleNextTick();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilitySync);
-
-    return () => {
-      isCancelled = true;
-      clearTimeout(timeoutId);
-      document.removeEventListener('visibilitychange', handleVisibilitySync);
-    };
-  }, []);
-
-  // Sync html & body background color with theme & lock background scroll during fullscreen
-  useEffect(() => {
-    const bgHex = isDarkMode ? '#020617' : '#f8fafc';
-    document.documentElement.style.backgroundColor = bgHex;
-    document.body.style.backgroundColor = bgHex;
-  }, [isDarkMode]);
-
-  useEffect(() => {
-    if (!fullscreenEventId) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [fullscreenEventId]);
-
-  // Interactive Particle & Confetti Canvas Effect
+  // Interactive Particle & Confetti Waterfall Engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2201,25 +2199,204 @@ function MainApp() {
     if (!ctx) return;
 
     let animationFrameId;
+    const MAX_BURST_PARTICLES = 160;
     const extraBurstParticles = [];
-    const MAX_BURST_PARTICLES = 150;
     const confettiColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
 
-    const particles = Array.from({ length: 60 }).map(() => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
+    const initWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const initHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
+
+    const particles = Array.from({ length: 60 }).map((_, idx) => ({
+      x: Math.random() * initWidth,
+      y: Math.random() * initHeight,
       radius: Math.random() * 2.5 + 1,
       speedY: Math.random() * 0.8 + 0.4,
       speedX: (Math.random() - 0.5) * 0.5,
       vx: 0,
-      vy: 0
+      vy: 0,
+      phase: Math.random() * Math.PI * 2,
+      flip: Math.random() * Math.PI * 2,
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.05,
+      swayOffset: Math.random() * Math.PI * 2,
+      colorIndex: idx % 3
     }));
 
+    const createConfettiRibbon = (w, h, startAtTop = false) => ({
+      x: Math.random() * w,
+      y: startAtTop ? -20 - Math.random() * 140 : Math.random() * h,
+      vx: (Math.random() - 0.5) * 2.4,
+      vy: Math.random() * 2.2 + 1.8,
+      width: Math.random() * 7 + 5,
+      height: Math.random() * 4 + 3,
+      rotation: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.16,
+      flip: Math.random() * Math.PI * 2,
+      flipSpeed: Math.random() * 0.14 + 0.06,
+      swayPhase: Math.random() * Math.PI * 2,
+      color: confettiColors[Math.floor(Math.random() * confettiColors.length)],
+      isConfetti: true
+    });
+
+    let waterfallRibbons = Array.from({ length: 70 }).map(() =>
+      createConfettiRibbon(canvas.width || initWidth, canvas.height || initHeight, false)
+    );
+
+    const resetConfettiPositions = () => {
+      const w = canvas.width || (typeof window !== 'undefined' ? window.innerWidth : 1024);
+      const h = canvas.height || (typeof window !== 'undefined' ? window.innerHeight : 768);
+      waterfallRibbons = Array.from({ length: 70 }).map(() => createConfettiRibbon(w, h, true));
+      extraBurstParticles.length = 0;
+    };
+
+    resetConfettiPositionsRef.current = resetConfettiPositions;
+
+    const burstSparks = [];
+    const spawnFireworkBurst = (bx, by) => {
+      const burstColors = ['#f59e0b', '#f43f5e', '#38bdf8', '#a855f7', '#34d399', '#fbbf24'];
+      const count = 28;
+      for (let i = 0; i < count; i++) {
+        if (burstSparks.length >= MAX_BURST_PARTICLES) {
+          burstSparks.shift();
+        }
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const speed = Math.random() * 3.8 + 1.5;
+        burstSparks.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          color: burstColors[(i + Math.floor(Math.random() * 3)) % burstColors.length]
+        });
+      }
+    };
+
+    const spawnClickConfettiBurst = (bx, by) => {
+      const burstColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
+      for (let i = 0; i < 24; i++) {
+        if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
+          extraBurstParticles.shift();
+        }
+        const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.35;
+        const speed = Math.random() * 4.5 + 1.6;
+        extraBurstParticles.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          radius: Math.random() * 4 + 2.5,
+          life: 1,
+          decay: Math.random() * 0.018 + 0.014,
+          color: burstColors[i % burstColors.length]
+        });
+      }
+    };
+
+    const drawHeart = (x, y, size, scaleX, scaleY, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scaleX, scaleY);
+      ctx.beginPath();
+      const s = size * 0.55;
+      ctx.moveTo(0, s * 0.45);
+      ctx.bezierCurveTo(-s * 1.1, -s * 0.45, -s * 1.1, -s * 1.35, 0, -s * 0.55);
+      ctx.bezierCurveTo(s * 1.1, -s * 1.35, s * 1.1, -s * 0.45, 0, s * 0.45);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawLeaf = (x, y, size, rot, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 1.15, size * 0.58, 0, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-size * 1.15, 0);
+      ctx.lineTo(size * 1.15, 0);
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawPetal = (x, y, size, rot, flipScale, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(1, Math.max(0.22, Math.abs(flipScale)));
+      ctx.beginPath();
+      ctx.moveTo(0, -size);
+      ctx.quadraticCurveTo(size * 0.9, -size * 0.2, 0, size);
+      ctx.quadraticCurveTo(-size * 0.9, -size * 0.2, 0, -size);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawBat = (x, y, flapPhase, fill) => {
+      const wingY = Math.sin(flapPhase) * 6;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.quadraticCurveTo(-6, -4 + wingY, -12, wingY);
+      ctx.quadraticCurveTo(-7, 4 + wingY * 0.5, -3, 3);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(3, 3);
+      ctx.quadraticCurveTo(7, 4 + wingY * 0.5, 12, wingY);
+      ctx.quadraticCurveTo(6, -4 + wingY, 0, 2);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawShamrockSparkle = (x, y, size, rot, alpha, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
+      const r = size * 0.52;
+      for (let i = 0; i < 4; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 2) * i);
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.75, r * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    const drawPoppy = (x, y, size, rot, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.85, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e1b18';
+      ctx.fill();
+      ctx.restore();
+    };
+
     const resize = () => {
-      const prevW = canvas.width || window.innerWidth;
-      const prevH = canvas.height || window.innerHeight;
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const h = typeof window !== 'undefined' ? window.innerHeight : 768;
+      const prevW = canvas.width || w;
+      const prevH = canvas.height || h;
+      canvas.width = w;
+      canvas.height = h;
       if (prevW > 0 && prevH > 0) {
         const scaleX = canvas.width / prevW;
         const scaleY = canvas.height / prevH;
@@ -2227,57 +2404,15 @@ function MainApp() {
           p.x = Math.min(canvas.width, Math.max(0, p.x * scaleX));
           p.y = Math.min(canvas.height, Math.max(0, p.y * scaleY));
         });
-      }
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    const confettiParticles = Array.from({ length: 110 }).map(() => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * -window.innerHeight,
-      w: Math.random() * 10 + 6,
-      h: Math.random() * 6 + 4,
-      speedY: Math.random() * 3.5 + 2,
-      speedX: (Math.random() - 0.5) * 1.5,
-      oscillation: Math.random() * Math.PI * 2,
-      oscSpeed: Math.random() * 0.08 + 0.03,
-      rotation: Math.random() * 360,
-      rotSpeed: (Math.random() - 0.5) * 8,
-      color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
-    }));
-
-    const resetConfetti = () => {
-      confettiParticles.forEach((c) => {
-        c.x = Math.random() * canvas.width;
-        c.y = Math.random() * -canvas.height - 20;
-      });
-    };
-    resetConfettiPositionsRef.current = resetConfetti;
-
-    const spawnBurst = (clientX, clientY) => {
-      for (let i = 0; i < 20; i++) {
-        if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
-          extraBurstParticles.shift();
-        }
-        const angle = Math.random() * Math.PI * 2;
-        const speed = Math.random() * 5 + 2;
-        extraBurstParticles.push({
-          x: clientX,
-          y: clientY,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          radius: Math.random() * 4 + 2,
-          life: 1,
-          decay: Math.random() * 0.015 + 0.008,
-          color: fxMode === 'stars' ? '#f59e0b' : (isDarkMode ? '#38bdf8' : '#1e293b')
+        waterfallRibbons.forEach((r) => {
+          r.x = Math.min(canvas.width, Math.max(0, r.x * scaleX));
+          r.y = Math.min(canvas.height, Math.max(0, r.y * scaleY));
         });
       }
     };
 
-    const isInteractiveTarget = (target) => {
-      if (!target || typeof target.closest !== 'function') return false;
-      return Boolean(target.closest('button, input, select, a, [role="dialog"], [role="menu"], nav'));
-    };
+    resize();
+    window.addEventListener('resize', resize);
 
     const handleMouseMove = (e) => {
       mouseRef.current.x = e.clientX;
@@ -2285,11 +2420,12 @@ function MainApp() {
     };
 
     const handleMouseDown = (e) => {
-      if (isInteractiveTarget(e.target)) return;
-      mouseRef.current.isDown = true;
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
-      spawnBurst(e.clientX, e.clientY);
+      mouseRef.current.isDown = true;
+      if (isConfettiActiveRef.current) {
+        spawnClickConfettiBurst(e.clientX, e.clientY);
+      }
     };
 
     const handleMouseUp = () => {
@@ -2297,13 +2433,14 @@ function MainApp() {
     };
 
     const handleTouchStart = (e) => {
-      if (isInteractiveTarget(e.target)) return;
       const touch = e.touches?.[0];
       if (!touch) return;
-      mouseRef.current.isDown = true;
       mouseRef.current.x = touch.clientX;
       mouseRef.current.y = touch.clientY;
-      spawnBurst(touch.clientX, touch.clientY);
+      mouseRef.current.isDown = true;
+      if (isConfettiActiveRef.current) {
+        spawnClickConfettiBurst(touch.clientX, touch.clientY);
+      }
     };
 
     const handleTouchMove = (e) => {
@@ -2325,44 +2462,45 @@ function MainApp() {
     window.addEventListener('blur', handleMouseUp);
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
-    window.addEventListener('touchend', handleTouchEnd);
-    window.addEventListener('touchcancel', handleTouchEnd);
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
 
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (Date.now() < confettiEndTimeRef.current) {
-        confettiParticles.forEach((c) => {
-          c.y += c.speedY;
-          c.oscillation += c.oscSpeed;
-          c.x += c.speedX + Math.sin(c.oscillation) * 1.5;
-          c.rotation += c.rotSpeed;
-
-          if (c.y > canvas.height + 20) {
-            c.y = -20;
-            c.x = Math.random() * canvas.width;
-          }
-
-          ctx.save();
-          ctx.translate(c.x, c.y);
-          ctx.rotate((c.rotation * Math.PI) / 180);
-          ctx.fillStyle = c.color;
-          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
-          ctx.restore();
-        });
-      } else if (isConfettiActiveRef.current || confettiEndTimeRef.current > 0) {
-        confettiEndTimeRef.current = 0;
-        resetConfetti();
-        if (isConfettiActiveRef.current) {
-          setIsConfettiActive(false);
-        }
-      }
-
-      if (fxMode !== 'off') {
-        const isStars = fxMode === 'stars';
+      if (effectiveFxMode !== 'off') {
+        const mode = effectiveFxMode;
+        const isStars = mode === 'stars';
         const mouse = mouseRef.current;
+        const t = performance.now() * 0.002;
 
-        particles.forEach((p) => {
+        if (mode === 'fireworks') {
+          for (let i = burstSparks.length - 1; i >= 0; i--) {
+            const sp = burstSparks[i];
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+            sp.vy += 0.055;
+            sp.vx *= 0.99;
+            sp.alpha -= 0.016;
+            if (sp.alpha <= 0) {
+              burstSparks.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, sp.alpha);
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = sp.color;
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        particles.forEach((p, idx) => {
+          p.phase += 0.04;
+          p.flip += 0.045;
+          p.rotation += p.rotSpeed;
+
           const dx = mouse.x - p.x;
           const dy = mouse.y - p.y;
           const dist = Math.sqrt(dx * dx + dy * dy);
@@ -2370,7 +2508,10 @@ function MainApp() {
           if (dist < mouse.radius) {
             const force = (mouse.radius - dist) / mouse.radius;
             const angle = Math.atan2(dy, dx);
-            if (mouse.isDown) {
+            if (mode === 'spooky') {
+              p.vx -= Math.cos(angle) * force * 0.9;
+              p.vy -= Math.sin(angle) * force * 0.9;
+            } else if (mouse.isDown) {
               p.vx += Math.cos(angle) * force * 0.8;
               p.vy += Math.sin(angle) * force * 0.8;
             } else {
@@ -2381,42 +2522,176 @@ function MainApp() {
 
           p.vx *= 0.95;
           p.vy *= 0.95;
-          p.y += p.speedY + p.vy;
-          p.x += p.speedX + p.vx;
 
-          if (p.y > canvas.height + 10) {
-            p.y = -10;
-            p.x = Math.random() * canvas.width;
+          if (mode === 'hearts') {
+            p.y += -0.7 + p.vy;
+            p.x += Math.sin(t + p.swayOffset) * 0.65 + p.vx;
+            if (p.y < -20) {
+              p.y = canvas.height + 20;
+              p.x = Math.random() * canvas.width;
+            }
+            const pulse = 1 + Math.sin(p.phase * 1.4) * 0.14;
+            const heartColors = ['#fb7185', '#f472b6', '#fda4af'];
+            drawHeart(p.x, p.y, 9 + p.radius, pulse, pulse, heartColors[p.colorIndex]);
+          } else if (mode === 'leaves') {
+            p.y += Math.max(0.65, p.speedY * 1.2) + p.vy;
+            p.x += Math.sin(t * 1.3 + p.swayOffset) * 1.45 + p.speedX + p.vx;
+            if (p.y > canvas.height + 24) {
+              p.y = -24;
+              p.x = Math.random() * canvas.width;
+            }
+            const leafColors = ['#f59e0b', '#e11d48', '#ea580c'];
+            drawLeaf(p.x, p.y, 6 + p.radius * 1.2, p.rotation, leafColors[p.colorIndex]);
+          } else if (mode === 'fireworks') {
+            p.y += -(Math.abs(p.speedY) * 1.6 + 1.2) + p.vy;
+            p.x += p.speedX + p.vx;
+            if (p.y < canvas.height * 0.25 + (idx % 4) * canvas.height * 0.12) {
+              spawnFireworkBurst(p.x, p.y);
+              p.y = canvas.height + 16;
+              p.x = Math.random() * canvas.width;
+            }
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fill();
+          } else if (mode === 'embers') {
+            p.y += -0.55 + p.vy;
+            p.x += Math.sin(t * 0.9 + p.swayOffset) * 0.55 + p.vx;
+            if (p.y < -24) {
+              p.y = canvas.height + 24;
+              p.x = Math.random() * canvas.width;
+            }
+            const flicker = 0.78 + Math.sin(p.phase * 2.2) * 0.22;
+            const r = (9 + p.radius * 2) * flicker;
+            const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r);
+            grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+            grad.addColorStop(0.45, 'rgba(251, 146, 60, 0.65)');
+            grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+          } else if (mode === 'petals') {
+            p.y += Math.max(0.65, p.speedY * 1.05) + p.vy;
+            p.x += 0.45 + Math.sin(t + p.swayOffset) * 0.7 + p.vx;
+            if (p.y > canvas.height + 20) {
+              p.y = -20;
+              p.x = Math.random() * canvas.width;
+            }
+            const petalColors = ['#fbcfe8', '#fdf2f8', '#f9a8d4'];
+            drawPetal(p.x, p.y, 5.5 + p.radius, p.rotation, Math.cos(p.flip), petalColors[p.colorIndex]);
+          } else if (mode === 'spooky') {
+            p.y += Math.sin(t + p.swayOffset) * 0.45 + p.vy;
+            p.x += (p.speedX >= 0 ? 0.65 : -0.65) + p.vx;
+            if (p.x > canvas.width + 24) p.x = -24;
+            if (p.x < -24) p.x = canvas.width + 24;
+            if (p.y > canvas.height + 24) p.y = -24;
+            if (p.y < -24) p.y = canvas.height + 24;
+
+            if (idx % 2 === 0) {
+              drawBat(p.x, p.y, p.phase * 3.2, idx % 4 === 0 ? '#c084fc' : '#fb923c');
+            } else {
+              const wispR = 14 + p.radius * 3;
+              const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, wispR);
+              grad.addColorStop(0, idx % 3 === 0 ? 'rgba(168, 85, 247, 0.45)' : 'rgba(249, 115, 22, 0.35)');
+              grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, wispR, 0, Math.PI * 2);
+              ctx.fillStyle = grad;
+              ctx.fill();
+            }
+          } else if (mode === 'shamrocks') {
+            p.y += p.speedY * 0.75 + p.vy;
+            p.x += Math.sin(t + p.swayOffset) * 0.5 + p.vx;
+            if (p.y > canvas.height + 20) {
+              p.y = -20;
+              p.x = Math.random() * canvas.width;
+            }
+            const twinkle = Math.abs(Math.sin(p.phase));
+            const shamrockColors = ['#34d399', '#10b981', '#fbbf24'];
+            drawShamrockSparkle(p.x, p.y, 7 + p.radius * 1.4, p.rotation, twinkle, shamrockColors[p.colorIndex]);
+          } else if (mode === 'poppies') {
+            p.y += 0.52 + p.vy * 0.4;
+            p.x += Math.sin(t * 0.7 + p.swayOffset) * 0.45 + p.vx * 0.4;
+            if (p.y > canvas.height + 20) {
+              p.y = -20;
+              p.x = Math.random() * canvas.width;
+            }
+            drawPoppy(p.x, p.y, 5.5 + p.radius, p.rotation, p.colorIndex === 2 ? '#e11d48' : '#ef4444');
+          } else {
+            p.y += p.speedY + p.vy;
+            p.x += p.speedX + p.vx;
+
+            if (p.y > canvas.height + 10) {
+              p.y = -10;
+              p.x = Math.random() * canvas.width;
+            }
+            if (p.x > canvas.width + 10) p.x = -10;
+            if (p.x < -10) p.x = canvas.width + 10;
+
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fillStyle = isStars
+              ? 'rgba(245, 158, 11, 0.75)'
+              : (isDarkMode ? 'rgba(255, 255, 255, 0.8)' : 'rgba(30, 41, 59, 0.75)');
+            ctx.fill();
           }
-          if (p.x > canvas.width + 10) p.x = -10;
-          if (p.x < -10) p.x = canvas.width + 10;
+        });
+      }
 
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-          ctx.fillStyle = isStars
-            ? 'rgba(245, 158, 11, 0.75)'
-            : (isDarkMode ? 'rgba(255, 255, 255, 0.8)' : 'rgba(30, 41, 59, 0.75)');
-          ctx.fill();
+      if (isConfettiActiveRef.current) {
+        const withinTimer = Date.now() < confettiEndTimeRef.current;
+
+        waterfallRibbons.forEach((r) => {
+          r.rotation += r.rotSpeed;
+          r.flip += r.flipSpeed;
+          r.swayPhase += 0.05;
+          r.x += Math.sin(r.swayPhase) * 1.1 + r.vx * 0.35;
+          r.y += r.vy;
+
+          if (r.y > canvas.height + 20) {
+            if (withinTimer) {
+              r.y = -20 - Math.random() * 60;
+              r.x = Math.random() * canvas.width;
+            }
+          }
+
+          if (r.y <= canvas.height + 30) {
+            ctx.save();
+            ctx.translate(r.x, r.y);
+            ctx.rotate(r.rotation);
+            const scaleY = Math.max(0.2, Math.abs(Math.cos(r.flip)));
+            ctx.scale(1, scaleY);
+            ctx.fillStyle = r.color;
+            ctx.fillRect(-r.width / 2, -r.height / 2, r.width, r.height);
+            ctx.restore();
+          }
         });
 
-        for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
-          const bp = extraBurstParticles[i];
-          bp.x += bp.vx;
-          bp.y += bp.vy;
-          bp.life -= bp.decay;
-
-          if (bp.life <= 0) {
-            extraBurstParticles.splice(i, 1);
-            continue;
-          }
-
-          ctx.beginPath();
-          ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
-          ctx.fillStyle = bp.color;
-          ctx.globalAlpha = bp.life;
-          ctx.fill();
-          ctx.globalAlpha = 1.0;
+        if (!withinTimer && waterfallRibbons.every((r) => r.y > canvas.height + 25)) {
+          confettiEndTimeRef.current = 0;
+          setIsConfettiActive(false);
         }
+      }
+
+      for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
+        const bp = extraBurstParticles[i];
+        bp.x += bp.vx;
+        bp.y += bp.vy;
+        bp.vy += 0.08;
+        bp.life -= bp.decay;
+
+        if (bp.life <= 0) {
+          extraBurstParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
+        ctx.fillStyle = bp.color;
+        ctx.globalAlpha = bp.life;
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
       }
 
       animationFrameId = requestAnimationFrame(render);
@@ -2437,7 +2712,7 @@ function MainApp() {
       window.removeEventListener('touchcancel', handleTouchEnd);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [fxMode, isDarkMode]);
+  }, [effectiveFxMode, isDarkMode]);
 
   const handleOpenFullscreen = useCallback((item) => {
     setIsSettingsOpen(false);
@@ -2816,31 +3091,36 @@ function MainApp() {
 
                   {/* Particles & Confetti */}
                   <div className="space-y-2">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Particles & Celebration
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span>Particles & Celebration</span>
+                      <span className="text-amber-400">{FX_PRESET_LABELS[effectiveFxMode] || effectiveFxMode}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl border text-xs font-semibold flex-1 ${
-                        isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-100 border-slate-200'
-                      }`}>
-                        {['snow', 'stars', 'off'].map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => {
-                              setFxMode(mode);
-                              triggerToast(`Particles: ${mode.toUpperCase()}`);
-                            }}
-                            className={`py-1.5 rounded-lg capitalize transition ${
-                              fxMode === mode
-                                ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
-                                : isDarkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            {mode}
-                          </button>
-                        ))}
-                      </div>
+                      <select
+                        aria-label="Particle mode preset"
+                        value={fxMode}
+                        onChange={(e) => {
+                          const nextMode = e.target.value;
+                          setFxMode(nextMode);
+                          triggerToast(`Particles: ${FX_PRESET_LABELS[nextMode] || nextMode.toUpperCase()}`);
+                        }}
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold flex-1 focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                          isDarkMode ? 'bg-slate-950/80 border-slate-800 text-slate-100' : 'bg-slate-100 border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        <option value="auto">Auto (Holiday Preset)</option>
+                        <option value="snow">Snowflakes</option>
+                        <option value="stars">Golden Stars</option>
+                        <option value="hearts">Floating Hearts</option>
+                        <option value="leaves">Autumn Leaves</option>
+                        <option value="fireworks">Firework Bursts</option>
+                        <option value="embers">Lanterns & Embers</option>
+                        <option value="petals">Spring Petals</option>
+                        <option value="spooky">Spooky Mist & Bats</option>
+                        <option value="shamrocks">Emerald Shamrocks</option>
+                        <option value="poppies">Falling Poppies</option>
+                        <option value="off">Off</option>
+                      </select>
 
                       <button
                         type="button"
@@ -3180,15 +3460,15 @@ function MainApp() {
 
             <button
               onClick={() => {
-                const modes = ['snow', 'stars', 'off'];
+                const modes = ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'];
                 const next = modes[(modes.indexOf(fxMode) + 1) % modes.length];
                 setFxMode(next);
-                triggerToast(`Particles: ${next.toUpperCase()}`);
+                triggerToast(`Particles: ${FX_PRESET_LABELS[next] || next.toUpperCase()}`);
               }}
               className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1 sm:space-x-1.5 transition shadow-lg"
             >
               <IconSparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-              <span className="capitalize">{fxMode}</span>
+              <span className="capitalize">{FX_PRESET_LABELS[effectiveFxMode] || effectiveFxMode}</span>
             </button>
 
             <button
