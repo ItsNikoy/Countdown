@@ -859,11 +859,9 @@ const getPngArtworkUrl = () => {
     c.height = 512;
     const ctx = c.getContext('2d');
     if (ctx) {
-      // Full-bleed 1:1 dark square backdrop (#020617) for OS Media Session framing
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, 512, 512);
 
-      // Centered curved badge with exact rounded-2xl curvature ratio (40% corner radius)
       const pad = 64;
       const size = 512 - pad * 2;
       const radius = size * 0.4;
@@ -889,7 +887,6 @@ const getPngArtworkUrl = () => {
       ctx.fill();
       ctx.restore();
 
-      // Inner sparkle icon scaled larger (72% of badge size) for OS Media Player clarity
       const iconScale = (size * 0.72) / 24;
       ctx.save();
       ctx.translate(256, 256);
@@ -2229,7 +2226,6 @@ function MainApp() {
     return activeHoliday?.defaultFx || 'snow';
   }, [fxMode, activeModalEvent, heroEvent]);
 
-  // Outside click/tap dismissal for popovers & settings menu
   useEffect(() => {
     const handlePointerDown = (e) => {
       const target = e.target;
@@ -2249,7 +2245,6 @@ function MainApp() {
     };
   }, [isSettingsOpen, openChimeMenuLocation]);
 
-  // Keyboard shortcuts: C (confetti), M (mute/unmute), Escape (close fullscreen/menus)
   useEffect(() => {
     const handleKeyDown = (e) => {
       const tag = e.target?.tagName?.toLowerCase();
@@ -2289,7 +2284,6 @@ function MainApp() {
     handleExitFullscreen
   ]);
 
-  // Interactive Particle & Confetti Waterfall Engine
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2976,6 +2970,14 @@ function MainApp() {
           .fs-target {
             font-size: 0.6rem !important;
             padding-top: 0 !important;
+          }
+        }
+        @media (max-width: 1366px) and (max-height: 768px) {
+          .fs-toolbar-time-top {
+            display: flex !important;
+          }
+          .fs-bottom-time-mobile {
+            display: none !important;
           }
         }
       `}</style>
