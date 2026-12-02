@@ -754,22 +754,22 @@ const TRACK_LABELS = {
 };
 
 const MERRY_CHRISTMAS_MELODY = [
-  { note: 392.00, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.2 }, { note: 587.33, duration: 0.2 },
-  { note: 523.25, duration: 0.2 }, { note: 493.88, duration: 0.2 }, { note: 440.00, duration: 0.4 }, { note: 440.00, duration: 0.4 },
-  { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 587.33, duration: 0.2 }, { note: 659.25, duration: 0.2 },
-  { note: 587.33, duration: 0.2 }, { note: 523.25, duration: 0.2 }, { note: 493.88, duration: 0.4 }, { note: 392.00, duration: 0.4 },
-  { note: 392.00, duration: 0.4 }, { note: 659.25, duration: 0.4 }, { note: 659.25, duration: 0.2 }, { note: 698.46, duration: 0.2 },
-  { note: 659.25, duration: 0.2 }, { note: 587.33, duration: 0.2 }, { note: 523.25, duration: 0.4 }, { note: 440.00, duration: 0.4 },
-  { note: 392.00, duration: 0.2 }, { note: 392.00, duration: 0.2 }, { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 },
-  { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.8 },
-  { note: 392.00, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.4 },
-  { note: 493.88, duration: 0.8 }, { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 493.88, duration: 0.4 },
-  { note: 440.00, duration: 0.4 }, { note: 392.00, duration: 0.8 },
-  { note: 587.33, duration: 0.4 }, { note: 659.25, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 523.25, duration: 0.4 },
-  { note: 783.99, duration: 0.4 },
-  { note: 392.00, duration: 0.4 },
-  { note: 392.00, duration: 0.2 }, { note: 392.00, duration: 0.2 },
-  { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.8 }
+  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 587.33, duration: 0.2, vol: 0.14 },
+  { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 493.88, duration: 0.2, vol: 0.14 }, { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 440.00, duration: 0.4, vol: 0.15 },
+  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 587.33, duration: 0.2, vol: 0.13 }, { note: 659.25, duration: 0.2, vol: 0.13 },
+  { note: 587.33, duration: 0.2, vol: 0.14 }, { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 392.00, duration: 0.4, vol: 0.16 },
+  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 659.25, duration: 0.4, vol: 0.13 }, { note: 659.25, duration: 0.2, vol: 0.12 }, { note: 698.46, duration: 0.2, vol: 0.12 },
+  { note: 659.25, duration: 0.2, vol: 0.12 }, { note: 587.33, duration: 0.2, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.14 }, { note: 440.00, duration: 0.4, vol: 0.15 },
+  { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 },
+  { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.8, vol: 0.15 },
+  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.4, vol: 0.15 },
+  { note: 493.88, duration: 0.8, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 493.88, duration: 0.4, vol: 0.14 },
+  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 392.00, duration: 0.8, vol: 0.16 },
+  { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 659.25, duration: 0.4, vol: 0.13 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.15 },
+  { note: 783.99, duration: 0.4, vol: 0.12 },
+  { note: 392.00, duration: 0.4, vol: 0.16 },
+  { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 392.00, duration: 0.2, vol: 0.15 },
+  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.8, vol: 0.15 }
 ];
 
 const SPOOKY_SKELETONS_MELODY = [
@@ -859,12 +859,14 @@ const getPngArtworkUrl = () => {
     c.height = 512;
     const ctx = c.getContext('2d');
     if (ctx) {
+      // Full-bleed 1:1 dark square backdrop (#020617) for OS Media Session framing
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, 512, 512);
 
-      const pad = 76;
+      // Centered curved badge with exact rounded-2xl curvature ratio (40% corner radius)
+      const pad = 64;
       const size = 512 - pad * 2;
-      const radius = 96;
+      const radius = size * 0.4;
 
       ctx.save();
       ctx.beginPath();
@@ -887,9 +889,11 @@ const getPngArtworkUrl = () => {
       ctx.fill();
       ctx.restore();
 
+      // Inner sparkle icon scaled larger (72% of badge size) for OS Media Player clarity
+      const iconScale = (size * 0.72) / 24;
       ctx.save();
       ctx.translate(256, 256);
-      ctx.scale(9.5, 9.5);
+      ctx.scale(iconScale, iconScale);
       ctx.translate(-12, -12);
 
       ctx.strokeStyle = '#ffffff';
@@ -940,6 +944,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const bgAudioElRef = useRef(null);
   const carrierAudioElRef = useRef(null);
   const activeNodesRef = useRef([]);
+  const keepAliveOscRef = useRef(null);
   const chimeTimerRef = useRef(null);
   const loopAnchorCtxTimeRef = useRef(null);
   const pausedElapsedRef = useRef(0);
@@ -1081,10 +1086,18 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         manualTrackOverrideRef.current = true;
       }
     }
-    if (isAutoSwitch && (!hasUserInteractedRef.current || manualTrackOverrideRef.current)) {
+    if ((isAutoSwitch || keepAutoSwitch) && manualTrackOverrideRef.current) {
       return;
     }
-    if (isAutoSwitch && activeTrackRef.current === trackId) {
+    if (isAutoSwitch && !hasUserInteractedRef.current) {
+      return;
+    }
+    if (activeTrackRef.current === trackId) {
+      if (trackId !== 'off' && audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().then(() => {
+          if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
+        }).catch(() => {});
+      }
       return;
     }
     stopAudioLoop();
@@ -1100,11 +1113,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     syncMediaMetadata(trackId, true);
     if (trackId === 'off') {
       setIsAudioActuallyPlaying(false);
-    } else {
-      setIsAudioActuallyPlaying(true);
-      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-        audioCtxRef.current.resume().catch(() => {});
-      }
+    } else if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().then(() => {
+        if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
+      }).catch(() => {});
     }
     setActiveTrack(trackId);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1151,7 +1163,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     manualTrackOverrideRef.current = true;
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
-    setIsAudioActuallyPlaying(true);
     syncMediaMetadata(target, false);
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1251,10 +1262,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const ctx = audioCtxRef.current;
     if (ctx && !masterGainRef.current) {
       const mGain = ctx.createGain();
-      mGain.gain.setValueAtTime(0, ctx.currentTime);
-      if (activeTrackRef.current !== 'off') {
-        mGain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.04);
-      }
+      mGain.gain.setValueAtTime(activeTrackRef.current === 'off' ? 0 : 1, ctx.currentTime);
 
       if (typeof ctx.createMediaStreamDestination === 'function') {
         try {
@@ -1286,14 +1294,28 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     if (ctx && masterGainRef.current && activeTrackRef.current !== 'off') {
       masterGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
-      masterGainRef.current.gain.setValueAtTime(0.001, ctx.currentTime);
-      masterGainRef.current.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.04);
+      masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
       if (ctx.state !== 'running') {
-        ctx.resume().catch(() => {});
+        ctx.resume().then(() => {
+          if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
+        }).catch(() => {});
       }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
         bgAudioElRef.current.play().catch(() => {});
       }
+    }
+
+    if (ctx && !keepAliveOscRef.current) {
+      try {
+        const silentOsc = ctx.createOscillator();
+        const silentGain = ctx.createGain();
+        silentOsc.frequency.setValueAtTime(10, ctx.currentTime);
+        silentGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+        silentOsc.connect(silentGain);
+        silentGain.connect(mediaDestRef.current || ctx.destination);
+        silentOsc.start();
+        keepAliveOscRef.current = silentOsc;
+      } catch (e) {}
     }
 
     if ('mediaSession' in navigator && !mediaSessionInitializedRef.current) {
@@ -1319,18 +1341,24 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     return ctx;
   }, [syncMediaMetadata]);
 
-  const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.16, useLowpass = true) => {
+  const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.22, useLowpass = false) => {
     const ctx = audioCtxRef.current;
     const dest = masterGainRef.current || ctx?.destination;
     if (!ctx || !dest || freq <= 0.01) return;
 
-    const filterNode = useLowpass ? ctx.createBiquadFilter() : null;
-    const targetNode = filterNode || dest;
-    if (filterNode) {
-      filterNode.type = 'lowpass';
-      filterNode.frequency.setValueAtTime(Math.min(freq * 3.5, 2200), startTime);
-      filterNode.connect(dest);
+    const highFreqRatio = Math.max(0, Math.min(1, (freq - 440) / 400));
+    const adjustedVol = vol * (1 - highFreqRatio * 0.28);
+
+    const filterNode = ctx.createBiquadFilter();
+    filterNode.type = useLowpass ? 'lowpass' : 'highshelf';
+    if (useLowpass) {
+      filterNode.frequency.setValueAtTime(Math.min(freq * 3.0, 1800), startTime);
+      filterNode.Q.setValueAtTime(0.4, startTime);
+    } else {
+      filterNode.frequency.setValueAtTime(1100, startTime);
+      filterNode.gain.setValueAtTime(-6, startTime);
     }
+    filterNode.connect(dest);
 
     const oscMain = ctx.createOscillator();
     const gainMain = ctx.createGain();
@@ -1338,11 +1366,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     oscMain.frequency.setValueAtTime(freq, startTime);
 
     gainMain.gain.setValueAtTime(0.0001, startTime);
-    gainMain.gain.linearRampToValueAtTime(vol, startTime + 0.025);
+    gainMain.gain.linearRampToValueAtTime(adjustedVol, startTime + 0.022);
     gainMain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.9);
 
     oscMain.connect(gainMain);
-    gainMain.connect(targetNode);
+    gainMain.connect(filterNode);
 
     const mainEntry = { osc: oscMain, gain: gainMain, filter: filterNode };
     activeNodesRef.current.push(mainEntry);
@@ -1350,7 +1378,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       activeNodesRef.current = activeNodesRef.current.filter(n => n !== mainEntry);
       try { oscMain.disconnect(); } catch (e) {}
       try { gainMain.disconnect(); } catch (e) {}
-      try { filterNode?.disconnect(); } catch (e) {}
+      try { filterNode.disconnect(); } catch (e) {}
     };
 
     oscMain.start(startTime);
@@ -1362,12 +1390,13 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       oscOvertone.type = useLowpass ? 'triangle' : 'sine';
       oscOvertone.frequency.setValueAtTime(freq * harmonicRatio, startTime);
 
+      const safeHarmonicVol = adjustedVol * harmonicGain * (1 - highFreqRatio * 0.35);
       gainOvertone.gain.setValueAtTime(0.0001, startTime);
-      gainOvertone.gain.linearRampToValueAtTime(vol * harmonicGain, startTime + 0.02);
+      gainOvertone.gain.linearRampToValueAtTime(Math.max(0.0002, safeHarmonicVol), startTime + 0.015);
       gainOvertone.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.2);
 
       oscOvertone.connect(gainOvertone);
-      gainOvertone.connect(targetNode);
+      gainOvertone.connect(filterNode);
 
       const overtoneEntry = { osc: oscOvertone, gain: gainOvertone, filter: null };
       activeNodesRef.current.push(overtoneEntry);
@@ -1403,7 +1432,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
       loopStartTimesRef.current = [];
       let isFirstScheduledStep = true;
-      const ambientNotes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99];
+      const ambientNotes = [392.00, 493.88, 523.25, 659.25, 783.99, 880.00];
 
       const scheduler = () => {
         if (activeTrackRef.current !== trackType || loopIdRef.current !== currentLoopId) return;
@@ -1417,7 +1446,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         while (nextNoteTimeRef.current < ctx.currentTime + scheduleAheadTime) {
           if (trackType === 'ambient') {
             const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
-            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, true);
+            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, false);
             nextNoteTimeRef.current += 0.65;
             if (ctx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
               loopAnchorCtxTimeRef.current = loopAnchorCtxTimeRef.current + TRACK_DURATIONS.ambient;
@@ -1441,7 +1470,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
               if (item.note > 10) {
                 const voiceDur = Math.max(stepDur, (item.sustain || stepDur)) * 1.35;
-                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, true);
+                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, false);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % MERRY_CHRISTMAS_MELODY.length;
@@ -1463,7 +1492,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
               firstNoteRemainingRef.current = null;
 
               if (item.note > 10) {
-                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.24, 2, 0.22, true);
+                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, 2, 0.28, true);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % SPOOKY_SKELETONS_MELODY.length;
@@ -1527,6 +1556,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state !== 'running') {
           ctx.resume().catch(() => {});
+          setIsAudioActuallyPlaying(false);
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
           if (!chimeTimerRef.current) {
@@ -1560,6 +1590,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   useEffect(() => {
     return () => {
       stopAudioLoop();
+      if (keepAliveOscRef.current) {
+        try { keepAliveOscRef.current.stop(); } catch (e) {}
+        try { keepAliveOscRef.current.disconnect(); } catch (e) {}
+        keepAliveOscRef.current = null;
+      }
       if (bgAudioElRef.current) {
         try { bgAudioElRef.current.pause(); } catch (e) {}
         try { bgAudioElRef.current.srcObject = null; } catch (e) {}
@@ -1922,28 +1957,20 @@ function MainApp() {
     throw new Error('Manual Kill Switch triggered due to performance drop.');
   }
 
-  // Live 1-second clock tick aligned to exact wall-clock seconds
   useEffect(() => {
-    let timeoutId;
-    const tick = () => {
-      const current = new Date();
-      setNow(current);
-      const msToNextSecond = 1000 - current.getMilliseconds();
-      timeoutId = setTimeout(tick, msToNextSecond + 5);
-    };
-    tick();
-    return () => clearTimeout(timeoutId);
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
   }, []);
 
-  // Persist user preferences
   useEffect(() => {
     try {
       localStorage.setItem('festive_pulse_target_time_mode', targetTimeMode);
       localStorage.setItem('festive_pulse_24h_time', String(is24HourTime));
       localStorage.setItem('festive_pulse_dark_mode', String(isDarkMode));
-      localStorage.setItem('festive_pulse_fx_mode', fxMode);
     } catch (e) {}
-  }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
+  }, [targetTimeMode, is24HourTime, isDarkMode]);
 
   const confettiEndTimeRef = useRef(0);
   const isConfettiActiveRef = useRef(false);
@@ -2032,7 +2059,6 @@ function MainApp() {
     });
   }, [triggerToast]);
 
-  // Automatic holiday confetti window
   useEffect(() => {
     const startHour = targetTimeMode === 'PM' ? 12 : 0;
     const endHour = 15;
@@ -2132,7 +2158,41 @@ function MainApp() {
     return activeHoliday?.defaultFx || 'snow';
   }, [fxMode, fullscreenEvent, heroEvent]);
 
-  // Outside click dismissal for popovers & settings menu
+  const handleOpenFullscreen = useCallback((item) => {
+    setIsSettingsOpen(false);
+    setOpenChimeMenuLocation(null);
+    let savedFx = 'auto';
+    try {
+      const stored = localStorage.getItem('festive_pulse_fx_mode');
+      if (['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(stored)) {
+        savedFx = stored;
+      }
+    } catch (e) {}
+    setFxMode(savedFx);
+    setFullscreenEventId(item.id);
+    if (item.defaultTrack) {
+      selectTrack(item.defaultTrack, null, false, true);
+    }
+    triggerToast(`Fullscreen: ${item.title}`);
+  }, [selectTrack, triggerToast]);
+
+  const handleExitFullscreen = useCallback(() => {
+    setOpenChimeMenuLocation(null);
+    setFullscreenEventId(null);
+    let savedFx = 'auto';
+    try {
+      const stored = localStorage.getItem('festive_pulse_fx_mode');
+      if (['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(stored)) {
+        savedFx = stored;
+      }
+    } catch (e) {}
+    setFxMode(savedFx);
+    if (spotlightDefaultTrack) {
+      selectTrack(spotlightDefaultTrack, null, false, true);
+    }
+  }, [selectTrack, spotlightDefaultTrack]);
+
+  // Outside click/tap dismissal for popovers & settings menu
   useEffect(() => {
     const handlePointerDown = (e) => {
       const target = e.target;
@@ -2152,7 +2212,7 @@ function MainApp() {
     };
   }, [isSettingsOpen, openChimeMenuLocation]);
 
-  // Keyboard shortcuts: C (confetti), M (mute/unmute), Escape (close menus first, then fullscreen)
+  // Keyboard shortcuts: C (confetti), M (mute/unmute), Escape (close fullscreen/menus)
   useEffect(() => {
     const handleKeyDown = (e) => {
       const tag = e.target?.tagName?.toLowerCase();
@@ -2165,7 +2225,7 @@ function MainApp() {
         } else if (isSettingsOpen) {
           setIsSettingsOpen(false);
         } else if (fullscreenEventId) {
-          setFullscreenEventId(null);
+          handleExitFullscreen();
         }
       } else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         toggleConfettiWaterfall('Confetti toggled with shortcut [C]');
@@ -2188,7 +2248,8 @@ function MainApp() {
     activeTrack,
     spotlightDefaultTrack,
     selectTrack,
-    toggleConfettiWaterfall
+    toggleConfettiWaterfall,
+    handleExitFullscreen
   ]);
 
   // Interactive Particle & Confetti Waterfall Engine
@@ -2423,9 +2484,7 @@ function MainApp() {
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
       mouseRef.current.isDown = true;
-      if (isConfettiActiveRef.current) {
-        spawnClickConfettiBurst(e.clientX, e.clientY);
-      }
+      spawnClickConfettiBurst(e.clientX, e.clientY);
     };
 
     const handleMouseUp = () => {
@@ -2438,9 +2497,7 @@ function MainApp() {
       mouseRef.current.x = touch.clientX;
       mouseRef.current.y = touch.clientY;
       mouseRef.current.isDown = true;
-      if (isConfettiActiveRef.current) {
-        spawnClickConfettiBurst(touch.clientX, touch.clientY);
-      }
+      spawnClickConfettiBurst(touch.clientX, touch.clientY);
     };
 
     const handleTouchMove = (e) => {
@@ -2713,16 +2770,6 @@ function MainApp() {
       cancelAnimationFrame(animationFrameId);
     };
   }, [effectiveFxMode, isDarkMode]);
-
-  const handleOpenFullscreen = useCallback((item) => {
-    setIsSettingsOpen(false);
-    setOpenChimeMenuLocation(null);
-    setFullscreenEventId(item.id);
-    if (item.defaultTrack) {
-      selectTrack(item.defaultTrack, null, false, true);
-    }
-    triggerToast(`Fullscreen: ${item.title}`);
-  }, [selectTrack, triggerToast]);
 
   const formattedLiveTime = useMemo(
     () =>
@@ -3102,6 +3149,9 @@ function MainApp() {
                         onChange={(e) => {
                           const nextMode = e.target.value;
                           setFxMode(nextMode);
+                          try {
+                            localStorage.setItem('festive_pulse_fx_mode', nextMode);
+                          } catch (err) {}
                           triggerToast(`Particles: ${FX_PRESET_LABELS[nextMode] || nextMode.toUpperCase()}`);
                         }}
                         className={`px-3 py-2 rounded-xl border text-xs font-semibold flex-1 focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
@@ -3176,8 +3226,8 @@ function MainApp() {
                       isDarkMode ? 'bg-slate-950/80 border-slate-800' : 'bg-slate-100/90 border-slate-200'
                     }`}>
                       <div className="flex items-center space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow">
-                          <IconSparkles className="w-4 h-4 animate-pulse" />
+                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow-lg">
+                          <IconSparkles className="w-5 h-5 animate-pulse" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold truncate">
@@ -3515,7 +3565,7 @@ function MainApp() {
 
             <button
               aria-label="Exit fullscreen"
-              onClick={() => setFullscreenEventId(null)}
+              onClick={handleExitFullscreen}
               className="p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 transition shadow-lg"
             >
               <IconMinimize className="w-4 h-4 sm:w-6 sm:h-6" />
