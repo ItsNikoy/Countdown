@@ -1928,6 +1928,8 @@ function MainApp() {
     }
   });
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
+  const [renderedFullscreenEvent, setRenderedFullscreenEvent] = useState(null);
+  const [isFullscreenVisible, setIsFullscreenVisible] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     try {
       const saved = localStorage.getItem('festive_pulse_dark_mode');
@@ -1987,10 +1989,14 @@ function MainApp() {
   const fsChimeMenuRef = useRef(null);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
+  const fullscreenAnimTimeoutRef = useRef(null);
+  const fullscreenRafRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+      if (fullscreenAnimTimeoutRef.current) clearTimeout(fullscreenAnimTimeoutRef.current);
+      if (fullscreenRafRef.current) cancelAnimationFrame(fullscreenRafRef.current);
     };
   }, []);
 
@@ -2141,56 +2147,85 @@ function MainApp() {
     return HOLIDAY_CATALOG.find((e) => e.id === fullscreenEventId) || null;
   }, [fullscreenEventId]);
 
+  const handleOpenFullscreen = useCallback((eventObj) => {
+    if (!eventObj?.id) return;
+    setOpenChimeMenuLocation(null);
+    setIsSettingsOpen(false);
+    try {
+      const savedFx = localStorage.getItem('festive_pulse_fx_mode');
+      setFxMode(
+        ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(savedFx)
+          ? savedFx
+          : 'auto'
+      );
+    } catch (e) {
+      setFxMode('auto');
+    }
+    setFullscreenEventId(eventObj.id);
+  }, []);
+
+  const handleExitFullscreen = useCallback(() => {
+    setOpenChimeMenuLocation(null);
+    try {
+      const savedFx = localStorage.getItem('festive_pulse_fx_mode');
+      setFxMode(
+        ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(savedFx)
+          ? savedFx
+          : 'auto'
+      );
+    } catch (e) {
+      setFxMode('auto');
+    }
+    setFullscreenEventId(null);
+    if (spotlightDefaultTrack && !manualTrackOverrideRef.current) {
+      selectTrack(spotlightDefaultTrack, null, false, true);
+    }
+  }, [selectTrack, spotlightDefaultTrack]);
+
+  useEffect(() => {
+    if (fullscreenAnimTimeoutRef.current) {
+      clearTimeout(fullscreenAnimTimeoutRef.current);
+      fullscreenAnimTimeoutRef.current = null;
+    }
+    if (fullscreenRafRef.current) {
+      cancelAnimationFrame(fullscreenRafRef.current);
+      fullscreenRafRef.current = null;
+    }
+
+    if (fullscreenEvent) {
+      setRenderedFullscreenEvent(fullscreenEvent);
+      setIsFullscreenVisible(false);
+      fullscreenRafRef.current = requestAnimationFrame(() => {
+        fullscreenRafRef.current = requestAnimationFrame(() => {
+          setIsFullscreenVisible(true);
+        });
+      });
+    } else if (renderedFullscreenEvent) {
+      setIsFullscreenVisible(false);
+      fullscreenAnimTimeoutRef.current = setTimeout(() => {
+        setRenderedFullscreenEvent(null);
+        fullscreenAnimTimeoutRef.current = null;
+      }, 650);
+    }
+  }, [fullscreenEvent, renderedFullscreenEvent]);
+
   const heroTime = useMemo(
     () => (heroEvent ? countdownMap[heroEvent.id] : computeCountdown(null, now, targetTimeMode)),
     [heroEvent, countdownMap, now, targetTimeMode]
   );
 
+  const activeModalEvent = fullscreenEvent || renderedFullscreenEvent;
   const fullscreenTime = useMemo(
-    () => (fullscreenEvent ? countdownMap[fullscreenEvent.id] : null),
-    [fullscreenEvent, countdownMap]
+    () => (activeModalEvent ? countdownMap[activeModalEvent.id] : null),
+    [activeModalEvent, countdownMap]
   );
 
   const effectiveFxMode = useMemo(() => {
     if (fxMode === 'off') return 'off';
     if (fxMode !== 'auto') return fxMode;
-    const activeHoliday = fullscreenEvent || heroEvent;
+    const activeHoliday = activeModalEvent || heroEvent;
     return activeHoliday?.defaultFx || 'snow';
-  }, [fxMode, fullscreenEvent, heroEvent]);
-
-  const handleOpenFullscreen = useCallback((item) => {
-    setIsSettingsOpen(false);
-    setOpenChimeMenuLocation(null);
-    let savedFx = 'auto';
-    try {
-      const stored = localStorage.getItem('festive_pulse_fx_mode');
-      if (['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(stored)) {
-        savedFx = stored;
-      }
-    } catch (e) {}
-    setFxMode(savedFx);
-    setFullscreenEventId(item.id);
-    if (item.defaultTrack) {
-      selectTrack(item.defaultTrack, null, false, true);
-    }
-    triggerToast(`Fullscreen: ${item.title}`);
-  }, [selectTrack, triggerToast]);
-
-  const handleExitFullscreen = useCallback(() => {
-    setOpenChimeMenuLocation(null);
-    setFullscreenEventId(null);
-    let savedFx = 'auto';
-    try {
-      const stored = localStorage.getItem('festive_pulse_fx_mode');
-      if (['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(stored)) {
-        savedFx = stored;
-      }
-    } catch (e) {}
-    setFxMode(savedFx);
-    if (spotlightDefaultTrack) {
-      selectTrack(spotlightDefaultTrack, null, false, true);
-    }
-  }, [selectTrack, spotlightDefaultTrack]);
+  }, [fxMode, activeModalEvent, heroEvent]);
 
   // Outside click/tap dismissal for popovers & settings menu
   useEffect(() => {
@@ -3487,16 +3522,22 @@ function MainApp() {
       </main>
 
       {/* Fullscreen Modal View */}
-      {fullscreenEvent && fullscreenTime && (
+      {activeModalEvent && fullscreenTime && (
         <div
           onCopy={handleBlockClipboard}
           onCut={handleBlockClipboard}
           onPaste={handleBlockClipboard}
           onContextMenu={handleBlockClipboard}
-          className={`fs-modal-root select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${fullscreenEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto`}
+          style={{
+            opacity: isFullscreenVisible ? 1 : 0,
+            transform: isFullscreenVisible ? 'scale(1)' : 'scale(0.96)',
+            transition: 'opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1)',
+            pointerEvents: isFullscreenVisible ? 'auto' : 'none'
+          }}
+          className={`fs-modal-root select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${activeModalEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto`}
         >
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-10 pointer-events-none">
-            <IconMapper name={fullscreenEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
+            <IconMapper name={activeModalEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
           </div>
 
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[110] shrink-0">
@@ -3522,7 +3563,7 @@ function MainApp() {
             </button>
 
             <button
-              onClick={() => toggleConfettiWaterfall(`Celebration for ${fullscreenEvent.title}!`)}
+              onClick={() => toggleConfettiWaterfall(`Celebration for ${activeModalEvent.title}!`)}
               className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl text-white font-bold text-[11px] sm:text-xs shadow-lg transition flex items-center space-x-1 sm:space-x-1.5 ${
                 isConfettiActive
                   ? 'bg-rose-500 hover:bg-rose-600 animate-pulse'
@@ -3574,12 +3615,12 @@ function MainApp() {
 
           <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
             <div className="fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
-              <IconMapper name={fullscreenEvent.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>{fullscreenEvent.category} Celebration</span>
+              <IconMapper name={activeModalEvent.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>{activeModalEvent.category} Celebration</span>
             </div>
 
             <h2 className="fs-title text-3xl sm:text-5xl md:text-7xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
-              {fullscreenEvent.title}
+              {activeModalEvent.title}
             </h2>
 
             {fullscreenTime.isToday ? (
@@ -3588,7 +3629,7 @@ function MainApp() {
                   CELEBRATING TODAY 🎉
                 </span>
                 <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
-                  Happy {fullscreenEvent.title}!
+                  Happy {activeModalEvent.title}!
                 </p>
               </div>
             ) : (
@@ -3613,12 +3654,12 @@ function MainApp() {
             )}
 
             <p className="fs-desc text-slate-200 text-xs sm:text-lg max-w-2xl mx-auto leading-relaxed px-2">
-              {fullscreenEvent.description}
+              {activeModalEvent.description}
             </p>
 
-            {fullscreenEvent.quote && (
+            {activeModalEvent.quote && (
               <blockquote className="fs-quote italic text-amber-200/85 text-xs sm:text-base font-serif max-w-xl mx-auto px-2">
-                “{fullscreenEvent.quote}”
+                “{activeModalEvent.quote}”
               </blockquote>
             )}
 
@@ -3638,11 +3679,20 @@ function MainApp() {
           </div>
 
           <div
-            aria-label="Current local time"
-            className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 px-3.5 py-1.5 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-amber-300 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
+            style={{
+              opacity: isFullscreenVisible ? 1 : 0,
+              transform: isFullscreenVisible ? 'translateY(0)' : 'translateY(12px)',
+              transition: 'opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms'
+            }}
+            className="fs-bottom-time-mobile w-full flex justify-center z-[110] shrink-0 pt-1"
           >
-            <IconClock className="w-3.5 h-3.5 shrink-0" />
-            <span>{formattedLiveTime}</span>
+            <div
+              aria-label="Current local time"
+              className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/25 text-amber-300 text-xs sm:text-sm font-mono font-semibold tabular-nums flex items-center space-x-2 shadow-lg"
+            >
+              <IconClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>{formattedLiveTime}</span>
+            </div>
           </div>
         </div>
       )}
