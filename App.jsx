@@ -1988,6 +1988,7 @@ function MainApp() {
   const navChimeMenuRef = useRef(null);
   const fsChimeMenuRef = useRef(null);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
+  const manualTrackOverrideRef = useRef(false);
   const toastTimeoutRef = useRef(null);
   const fullscreenAnimTimeoutRef = useRef(null);
   const fullscreenRafRef = useRef(null);
@@ -2034,6 +2035,7 @@ function MainApp() {
   } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
 
   const handleSelectTrack = useCallback((trackId, msg) => {
+    manualTrackOverrideRef.current = true;
     selectTrack(trackId, msg, false, false);
     setOpenChimeMenuLocation(null);
   }, [selectTrack]);
