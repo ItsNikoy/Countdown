@@ -260,26 +260,14 @@ const getInfiniteLunarNewYear = (year) => {
 
 const getMeeusNewMoonUTC = (k) => {
   const T = k / 1236.85;
-  const T2 = T * T;
-  const T3 = T2 * T;
-  const T4 = T3 * T;
+  const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
   const rad = Math.PI / 180;
-  let JDE =
-    2451550.09766 +
-    29.530588861 * k +
-    0.00015437 * T2 -
-    0.000000150 * T3 +
-    0.00000000073 * T4;
+  let JDE = 2451550.09766 + 29.530588861 * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4;
   const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2) * rad;
   const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2) * rad;
   const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2) * rad;
-  JDE +=
-    -0.40720 * Math.sin(Mp) +
-    0.17241 * Math.sin(M) +
-    0.01608 * Math.sin(2 * Mp) +
-    0.01039 * Math.sin(2 * F) +
-    0.00739 * Math.sin(Mp - M) -
-    0.00514 * Math.sin(Mp + M);
+  JDE += -0.40720 * Math.sin(Mp) + 0.17241 * Math.sin(M) + 0.01608 * Math.sin(2 * Mp)
+       + 0.01039 * Math.sin(2 * F) + 0.00739 * Math.sin(Mp - M) - 0.00514 * Math.sin(Mp + M);
   return new Date((JDE - 2440587.5) * 86400000);
 };
 
@@ -288,8 +276,7 @@ const getInfiniteDiwali = (year) => {
   for (let dk = -1; dk <= 1; dk++) {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
     const istDate = new Date(nm.getTime() + 5.5 * 3600000);
-    const m = istDate.getUTCMonth();
-    const d = istDate.getUTCDate();
+    const m = istDate.getUTCMonth(), d = istDate.getUTCDate();
     if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 16) || (m === 10 && d <= 21))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
@@ -298,7 +285,7 @@ const getInfiniteDiwali = (year) => {
 };
 
 const getDynamicHolidayDateForYear = (eventObj, year) => {
-  if (!eventObj) return new Date(year, 0, 1, 0, 0, 0, 0);
+  if (!eventObj) return new Date(year, 0, 1);
 
   switch (eventObj.rule) {
     case 'lunar-ny':
@@ -339,18 +326,9 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
       if (typeof eventObj.month === 'number' && typeof eventObj.day === 'number') {
         return new Date(year, eventObj.month, eventObj.day, 0, 0, 0, 0);
       }
-      return new Date(year, 0, 1, 0, 0, 0, 0);
+      return new Date(year, 0, 1);
     }
   }
-};
-
-const applyTargetTimeOfDay = (dateObj, eventObj, targetTimeMode) => {
-  const base = dateObj instanceof Date && !isNaN(dateObj.getTime()) ? dateObj : new Date();
-  if (eventObj?.isDST) {
-    return new Date(base.getTime());
-  }
-  const hour = targetTimeMode === 'PM' ? 12 : 0;
-  return new Date(base.getFullYear(), base.getMonth(), base.getDate(), hour, 0, 0, 0);
 };
 
 const HOLIDAY_CATALOG = [
@@ -670,6 +648,21 @@ const HOLIDAY_CATALOG = [
   }
 ];
 
+const FX_MODES = [
+  'auto',
+  'snow',
+  'stars',
+  'hearts',
+  'leaves',
+  'fireworks',
+  'embers',
+  'petals',
+  'spooky',
+  'shamrocks',
+  'poppies',
+  'off'
+];
+
 const FX_PRESET_LABELS = {
   auto: 'Auto (Holiday)',
   snow: 'Snow',
@@ -683,6 +676,40 @@ const FX_PRESET_LABELS = {
   shamrocks: 'Shamrocks',
   poppies: 'Poppies',
   off: 'Off'
+};
+
+const WINTER_EVENT_IDS = new Set([
+  'nye-day',
+  'lunar-ny',
+  'valentines',
+  'family-day',
+  'solstice',
+  'xmas-eve',
+  'xmas',
+  'boxing-day',
+  'nye-eve'
+]);
+
+const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
+  const target = new Date(baseDate.getTime());
+  if (isNaN(target.getTime())) return new Date();
+
+  const isDST = Boolean(
+    eventObj &&
+    (eventObj.isDST || eventObj.id === 'dst-start' || eventObj.id === 'dst-end' || eventObj.title?.includes('Daylight Saving'))
+  );
+
+  if (isDST) {
+    return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
+  }
+
+  if (targetTimeMode === 'PM') {
+    target.setHours(12, 0, 0, 0);
+    return target;
+  }
+
+  target.setHours(0, 0, 0, 0);
+  return target;
 };
 
 const getNextTargetDate = (eventObj, now, targetTimeMode) => {
@@ -744,59 +771,66 @@ const computeCountdown = (eventObj, now, targetTimeMode) => {
  * 3. POLYPHONIC WEB AUDIO & MOBILE MEDIA SESSION ENGINE
  * ============================================================================ */
 
-const PLAYABLE_TRACKS = ['ambient', 'song', 'halloween'];
+const PLAYABLE_TRACKS = ['ambient', 'song', 'halloween', 'timed'];
 
 const TRACK_LABELS = {
   ambient: 'Looping Chimes',
   song: 'We Wish You A Merry Christmas',
   halloween: 'Halloween Song (Piano)',
+  timed: 'Timed Chimes',
   off: 'Festive Pulse (Muted)'
 };
 
 const MERRY_CHRISTMAS_MELODY = [
-  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 587.33, duration: 0.2, vol: 0.14 },
-  { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 493.88, duration: 0.2, vol: 0.14 }, { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 440.00, duration: 0.4, vol: 0.15 },
-  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 587.33, duration: 0.2, vol: 0.13 }, { note: 659.25, duration: 0.2, vol: 0.13 },
-  { note: 587.33, duration: 0.2, vol: 0.14 }, { note: 523.25, duration: 0.2, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 392.00, duration: 0.4, vol: 0.16 },
-  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 659.25, duration: 0.4, vol: 0.13 }, { note: 659.25, duration: 0.2, vol: 0.12 }, { note: 698.46, duration: 0.2, vol: 0.12 },
-  { note: 659.25, duration: 0.2, vol: 0.12 }, { note: 587.33, duration: 0.2, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.14 }, { note: 440.00, duration: 0.4, vol: 0.15 },
-  { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 },
-  { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.8, vol: 0.15 },
-  { note: 392.00, duration: 0.4, vol: 0.16 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 523.25, duration: 0.4, vol: 0.15 },
-  { note: 493.88, duration: 0.8, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.15 }, { note: 493.88, duration: 0.4, vol: 0.14 },
-  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 392.00, duration: 0.8, vol: 0.16 },
-  { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 659.25, duration: 0.4, vol: 0.13 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.4, vol: 0.15 },
-  { note: 783.99, duration: 0.4, vol: 0.12 },
-  { note: 392.00, duration: 0.4, vol: 0.16 },
-  { note: 392.00, duration: 0.2, vol: 0.15 }, { note: 392.00, duration: 0.2, vol: 0.15 },
-  { note: 440.00, duration: 0.4, vol: 0.15 }, { note: 587.33, duration: 0.4, vol: 0.14 }, { note: 493.88, duration: 0.4, vol: 0.14 }, { note: 523.25, duration: 0.8, vol: 0.15 }
+  { note: 392.00, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.2 }, { note: 587.33, duration: 0.2 },
+  { note: 523.25, duration: 0.2 }, { note: 493.88, duration: 0.2 }, { note: 440.00, duration: 0.4 }, { note: 440.00, duration: 0.4 },
+  { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 587.33, duration: 0.2 }, { note: 659.25, duration: 0.2 },
+  { note: 587.33, duration: 0.2 }, { note: 523.25, duration: 0.2 }, { note: 493.88, duration: 0.4 }, { note: 392.00, duration: 0.4 },
+  { note: 392.00, duration: 0.4 }, { note: 659.25, duration: 0.4 }, { note: 659.25, duration: 0.2 }, { note: 698.46, duration: 0.2 },
+  { note: 659.25, duration: 0.2 }, { note: 587.33, duration: 0.2 }, { note: 523.25, duration: 0.4 }, { note: 440.00, duration: 0.4 },
+  { note: 392.00, duration: 0.2 }, { note: 392.00, duration: 0.2 }, { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 },
+  { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.8 },
+  { note: 392.00, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 523.25, duration: 0.4 },
+  { note: 493.88, duration: 0.8 }, { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.4 }, { note: 493.88, duration: 0.4 },
+  { note: 440.00, duration: 0.4 }, { note: 392.00, duration: 0.8 },
+  { note: 587.33, duration: 0.4 }, { note: 659.25, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 523.25, duration: 0.4 },
+  { note: 783.99, duration: 0.4 },
+  { note: 392.00, duration: 0.4 },
+  { note: 392.00, duration: 0.2 }, { note: 392.00, duration: 0.2 },
+  { note: 440.00, duration: 0.4 }, { note: 587.33, duration: 0.4 }, { note: 493.88, duration: 0.4 }, { note: 523.25, duration: 0.8 }
 ];
 
 const SPOOKY_SKELETONS_MELODY = [
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 392.00, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 293.66, duration: 0.55 }, { note: 0.001, duration: 0.15 },
+  { note: 293.66, duration: 0.55 }, { note: 0.001,  duration: 0.15 },
 
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 293.66, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 261.63, duration: 0.55 }, { note: 0.001, duration: 0.20 },
+  { note: 261.63, duration: 0.55 }, { note: 0.001,  duration: 0.20 },
 
   { note: 392.00, duration: 0.22 }, { note: 392.00, duration: 0.22 },
   { note: 415.30, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 392.00, duration: 0.28 }, { note: 311.13, duration: 0.28 },
-  { note: 293.66, duration: 0.55 }, { note: 0.001, duration: 0.15 },
+  { note: 293.66, duration: 0.55 }, { note: 0.001,  duration: 0.15 },
 
   { note: 392.00, duration: 0.22 }, { note: 349.23, duration: 0.22 },
   { note: 311.13, duration: 0.22 }, { note: 293.66, duration: 0.28 },
-  { note: 261.63, duration: 0.70 }, { note: 0.001, duration: 0.35 }
+  { note: 261.63, duration: 0.70 }, { note: 0.001,  duration: 0.35 }
 ];
+
+const TIMED_CHIMES_MELODY = Array.from({ length: 60 }).map(() => ({
+  note: 523.25,
+  duration: 1.0
+}));
 
 const TRACK_DURATIONS = {
   ambient: 60.0,
   song: Number(MERRY_CHRISTMAS_MELODY.reduce((acc, n) => acc + n.duration, 0).toFixed(3)),
   halloween: Number(SPOOKY_SKELETONS_MELODY.reduce((acc, n) => acc + n.duration, 0).toFixed(3)),
+  timed: 60.0,
   off: 10.0
 };
 
@@ -862,9 +896,9 @@ const getPngArtworkUrl = () => {
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, 512, 512);
 
-      const pad = 64;
+      const pad = 76;
       const size = 512 - pad * 2;
-      const radius = size * 0.4;
+      const radius = 96;
 
       ctx.save();
       ctx.beginPath();
@@ -887,10 +921,9 @@ const getPngArtworkUrl = () => {
       ctx.fill();
       ctx.restore();
 
-      const iconScale = (size * 0.72) / 24;
       ctx.save();
       ctx.translate(256, 256);
-      ctx.scale(iconScale, iconScale);
+      ctx.scale(9.5, 9.5);
       ctx.translate(-12, -12);
 
       ctx.strokeStyle = '#ffffff';
@@ -941,7 +974,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const bgAudioElRef = useRef(null);
   const carrierAudioElRef = useRef(null);
   const activeNodesRef = useRef([]);
-  const keepAliveOscRef = useRef(null);
   const chimeTimerRef = useRef(null);
   const loopAnchorCtxTimeRef = useRef(null);
   const pausedElapsedRef = useRef(0);
@@ -963,6 +995,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const fallback = spotlightTrackRef.current || 'ambient';
     const effectiveId = trackId === 'off' ? (lastPlayTrackRef.current || fallback) : trackId;
     const duration = TRACK_DURATIONS[effectiveId] || 60;
+    if (effectiveId === 'timed' && audioCtxRef.current) {
+      const nowEpochMs = Date.now();
+      const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
+      const fractionalPart = (nowEpochMs % 1000) / 1000;
+      return currentSecond + fractionalPart;
+    }
     if (trackId === 'off') {
       return Math.min(pausedElapsedRef.current, Math.max(0, duration - 0.05));
     }
@@ -1083,17 +1121,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         manualTrackOverrideRef.current = true;
       }
     }
-    if ((isAutoSwitch || keepAutoSwitch) && manualTrackOverrideRef.current) {
+    if (isAutoSwitch && (!hasUserInteractedRef.current || manualTrackOverrideRef.current || activeTrackRef.current === 'off')) {
       return;
     }
-    if (isAutoSwitch && !hasUserInteractedRef.current) {
-      return;
-    }
-    if (activeTrackRef.current === trackId) {
-      if (trackId !== 'off' && audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-        audioCtxRef.current.resume().then(() => {
-          if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
-        }).catch(() => {});
+    if (activeTrackRef.current === trackId && trackId !== 'off') {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
       }
       return;
     }
@@ -1110,10 +1143,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     syncMediaMetadata(trackId, true);
     if (trackId === 'off') {
       setIsAudioActuallyPlaying(false);
-    } else if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().then(() => {
-        if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
-      }).catch(() => {});
+    } else {
+      setIsAudioActuallyPlaying(true);
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
     }
     setActiveTrack(trackId);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -1129,8 +1163,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       lastPlayTrackRef.current = activeTrackRef.current;
 
       const currentId = activeTrackRef.current;
-      if (currentId === 'song' || currentId === 'halloween') {
-        const melody = currentId === 'song' ? MERRY_CHRISTMAS_MELODY : SPOOKY_SKELETONS_MELODY;
+      if (currentId === 'song' || currentId === 'halloween' || currentId === 'timed') {
+        const melody = currentId === 'song'
+          ? MERRY_CHRISTMAS_MELODY
+          : currentId === 'halloween'
+          ? SPOOKY_SKELETONS_MELODY
+          : TIMED_CHIMES_MELODY;
         let acc = 0;
         for (let i = 0; i < melody.length; i++) {
           if (acc + melody[i].duration > pos) {
@@ -1161,6 +1199,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
     syncMediaMetadata(target, false);
+    setIsAudioActuallyPlaying(true);
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
   }, [onNotify, syncMediaMetadata]);
@@ -1197,8 +1236,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     pausedElapsedRef.current = clamped;
     setPlaybackTime(clamped);
 
-    if (currentId === 'song' || currentId === 'halloween') {
-      const melody = currentId === 'song' ? MERRY_CHRISTMAS_MELODY : SPOOKY_SKELETONS_MELODY;
+    if (currentId === 'song' || currentId === 'halloween' || currentId === 'timed') {
+      const melody = currentId === 'song'
+        ? MERRY_CHRISTMAS_MELODY
+        : currentId === 'halloween'
+        ? SPOOKY_SKELETONS_MELODY
+        : TIMED_CHIMES_MELODY;
       let acc = 0;
       let targetIdx = 0;
       let rem = null;
@@ -1294,25 +1337,16 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
       if (ctx.state !== 'running') {
         ctx.resume().then(() => {
-          if (activeTrackRef.current !== 'off') setIsAudioActuallyPlaying(true);
+          if (activeTrackRef.current !== 'off') {
+            setIsAudioActuallyPlaying(true);
+          }
         }).catch(() => {});
+      } else {
+        setIsAudioActuallyPlaying(true);
       }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
         bgAudioElRef.current.play().catch(() => {});
       }
-    }
-
-    if (ctx && !keepAliveOscRef.current) {
-      try {
-        const silentOsc = ctx.createOscillator();
-        const silentGain = ctx.createGain();
-        silentOsc.frequency.setValueAtTime(10, ctx.currentTime);
-        silentGain.gain.setValueAtTime(0.00001, ctx.currentTime);
-        silentOsc.connect(silentGain);
-        silentGain.connect(mediaDestRef.current || ctx.destination);
-        silentOsc.start();
-        keepAliveOscRef.current = silentOsc;
-      } catch (e) {}
     }
 
     if ('mediaSession' in navigator && !mediaSessionInitializedRef.current) {
@@ -1338,23 +1372,15 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     return ctx;
   }, [syncMediaMetadata]);
 
-  const scheduleVoice = useCallback((freq, startTime, duration, vol, harmonicRatio = 2, harmonicGain = 0.22, useLowpass = false) => {
+  const scheduleVoice = useCallback((freq, startTime, duration, vol, useLowpass = false) => {
     const ctx = audioCtxRef.current;
     const dest = masterGainRef.current || ctx?.destination;
     if (!ctx || !dest || freq <= 0.01) return;
 
-    const highFreqRatio = Math.max(0, Math.min(1, (freq - 440) / 400));
-    const adjustedVol = vol * (1 - highFreqRatio * 0.28);
-
     const filterNode = ctx.createBiquadFilter();
-    filterNode.type = useLowpass ? 'lowpass' : 'highshelf';
-    if (useLowpass) {
-      filterNode.frequency.setValueAtTime(Math.min(freq * 3.0, 1800), startTime);
-      filterNode.Q.setValueAtTime(0.4, startTime);
-    } else {
-      filterNode.frequency.setValueAtTime(1100, startTime);
-      filterNode.gain.setValueAtTime(-6, startTime);
-    }
+    filterNode.type = 'lowpass';
+    filterNode.frequency.setValueAtTime(useLowpass ? Math.min(freq * 3.5, 2400) : Math.min(freq * 4, 2800), startTime);
+    filterNode.Q.setValueAtTime(0.6, startTime);
     filterNode.connect(dest);
 
     const oscMain = ctx.createOscillator();
@@ -1362,8 +1388,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     oscMain.type = 'sine';
     oscMain.frequency.setValueAtTime(freq, startTime);
 
-    gainMain.gain.setValueAtTime(0.0001, startTime);
-    gainMain.gain.linearRampToValueAtTime(adjustedVol, startTime + 0.022);
+    gainMain.gain.setValueAtTime(0, startTime);
+    gainMain.gain.linearRampToValueAtTime(vol, startTime + 0.025);
     gainMain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.9);
 
     oscMain.connect(gainMain);
@@ -1380,32 +1406,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     oscMain.start(startTime);
     oscMain.stop(startTime + duration * 1.9);
-
-    if (harmonicGain > 0) {
-      const oscOvertone = ctx.createOscillator();
-      const gainOvertone = ctx.createGain();
-      oscOvertone.type = useLowpass ? 'triangle' : 'sine';
-      oscOvertone.frequency.setValueAtTime(freq * harmonicRatio, startTime);
-
-      const safeHarmonicVol = adjustedVol * harmonicGain * (1 - highFreqRatio * 0.35);
-      gainOvertone.gain.setValueAtTime(0.0001, startTime);
-      gainOvertone.gain.linearRampToValueAtTime(Math.max(0.0002, safeHarmonicVol), startTime + 0.015);
-      gainOvertone.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.2);
-
-      oscOvertone.connect(gainOvertone);
-      gainOvertone.connect(filterNode);
-
-      const overtoneEntry = { osc: oscOvertone, gain: gainOvertone, filter: null };
-      activeNodesRef.current.push(overtoneEntry);
-      oscOvertone.onended = () => {
-        activeNodesRef.current = activeNodesRef.current.filter(n => n !== overtoneEntry);
-        try { oscOvertone.disconnect(); } catch (e) {}
-        try { gainOvertone.disconnect(); } catch (e) {}
-      };
-
-      oscOvertone.start(startTime);
-      oscOvertone.stop(startTime + duration * 1.25);
-    }
   }, []);
 
   const startLookaheadAudioLoop = useCallback((trackType, customOffset = null) => {
@@ -1429,11 +1429,26 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
       loopStartTimesRef.current = [];
       let isFirstScheduledStep = true;
-      const ambientNotes = [392.00, 493.88, 523.25, 659.25, 783.99, 880.00];
+      const ambientNotes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99];
 
       const scheduler = () => {
         if (activeTrackRef.current !== trackType || loopIdRef.current !== currentLoopId) return;
         if (ctx.state !== 'running') return;
+
+        if (trackType === 'timed') {
+          const nowEpochMs = Date.now();
+          const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
+          const msIntoSecond = nowEpochMs % 1000;
+          
+          if (msIntoSecond < 120) {
+            const expectedStep = currentSecond % 60;
+            if (songStepRef.current !== expectedStep) {
+              songStepRef.current = expectedStep;
+              scheduleVoice(523.25, ctx.currentTime, 0.8, 0.18, false);
+            }
+          }
+          return;
+        }
 
         if (nextNoteTimeRef.current < ctx.currentTime - 0.1) {
           nextNoteTimeRef.current = ctx.currentTime + 0.05;
@@ -1443,7 +1458,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         while (nextNoteTimeRef.current < ctx.currentTime + scheduleAheadTime) {
           if (trackType === 'ambient') {
             const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
-            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, 2, 0, false);
+            scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, false);
             nextNoteTimeRef.current += 0.65;
             if (ctx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
               loopAnchorCtxTimeRef.current = loopAnchorCtxTimeRef.current + TRACK_DURATIONS.ambient;
@@ -1467,7 +1482,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
               if (item.note > 10) {
                 const voiceDur = Math.max(stepDur, (item.sustain || stepDur)) * 1.35;
-                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, 2, item.harmonicGain || 0, false);
+                scheduleVoice(item.note, nextNoteTimeRef.current, voiceDur, item.vol || 0.2, false);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % MERRY_CHRISTMAS_MELODY.length;
@@ -1489,7 +1504,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
               firstNoteRemainingRef.current = null;
 
               if (item.note > 10) {
-                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, 2, 0.28, true);
+                scheduleVoice(item.note, nextNoteTimeRef.current, stepDur * 1.35, 0.26, true);
               }
               nextNoteTimeRef.current += stepDur;
               songStepRef.current = (songStepRef.current + 1) % SPOOKY_SKELETONS_MELODY.length;
@@ -1499,7 +1514,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       };
 
       scheduler();
-      chimeTimerRef.current = setInterval(scheduler, 250);
+      chimeTimerRef.current = setInterval(scheduler, trackType === 'timed' ? 40 : 250);
     };
 
     if (ctx.state === 'suspended') {
@@ -1553,14 +1568,13 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state !== 'running') {
           ctx.resume().catch(() => {});
-          setIsAudioActuallyPlaying(false);
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
           if (!chimeTimerRef.current) {
             startLookaheadAudioLoopRef.current?.(activeTrackRef.current);
           }
         }
-        if (ctx && loopStartTimesRef.current.length > 0 && ctx.currentTime >= loopStartTimesRef.current[0]) {
+        if (ctx && activeTrackRef.current !== 'timed' && loopStartTimesRef.current.length > 0 && ctx.currentTime >= loopStartTimesRef.current[0]) {
           loopAnchorCtxTimeRef.current = loopStartTimesRef.current.shift();
           updateMediaPositionState(activeTrackRef.current, true);
         }
@@ -1587,11 +1601,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   useEffect(() => {
     return () => {
       stopAudioLoop();
-      if (keepAliveOscRef.current) {
-        try { keepAliveOscRef.current.stop(); } catch (e) {}
-        try { keepAliveOscRef.current.disconnect(); } catch (e) {}
-        keepAliveOscRef.current = null;
-      }
       if (bgAudioElRef.current) {
         try { bgAudioElRef.current.pause(); } catch (e) {}
         try { bgAudioElRef.current.srcObject = null; } catch (e) {}
@@ -1778,6 +1787,30 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
 
       <button
         role="menuitemradio"
+        aria-checked={activeTrack === 'timed'}
+        onClick={() => onSelectTrack('timed', 'Timed Chimes Active')}
+        className={`w-full p-3 rounded-xl text-left transition flex items-center justify-between border ${
+          activeTrack === 'timed'
+            ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 font-bold'
+            : isDarkMode ? 'border-slate-800 hover:bg-slate-800/80' : 'border-slate-100 hover:bg-slate-100'
+        }`}
+      >
+        <div className="flex items-center space-x-3 min-w-0 pr-2">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+            activeTrack === 'timed' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+          }`}>
+            <IconClock className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold truncate">Timed Chimes</div>
+            <div className="text-[10px] text-slate-400 font-normal truncate">Clock-synced 1 note per second for 60s</div>
+          </div>
+        </div>
+        {activeTrack === 'timed' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
+      </button>
+
+      <button
+        role="menuitemradio"
         aria-checked={activeTrack === 'off'}
         onClick={() => onSelectTrack('off', 'Chimes Muted')}
         className={`w-full p-2.5 rounded-xl text-left transition flex items-center justify-between border ${
@@ -1925,8 +1958,7 @@ function MainApp() {
     }
   });
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
-  const [renderedFullscreenEvent, setRenderedFullscreenEvent] = useState(null);
-  const [isFullscreenVisible, setIsFullscreenVisible] = useState(false);
+  const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     try {
       const saved = localStorage.getItem('festive_pulse_dark_mode');
@@ -1938,9 +1970,7 @@ function MainApp() {
   const [fxMode, setFxMode] = useState(() => {
     try {
       const saved = localStorage.getItem('festive_pulse_fx_mode');
-      return ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(saved)
-        ? saved
-        : 'auto';
+      return FX_MODES.includes(saved) ? saved : 'auto';
     } catch (e) {
       return 'auto';
     }
@@ -1957,19 +1987,13 @@ function MainApp() {
   }
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     try {
       localStorage.setItem('festive_pulse_target_time_mode', targetTimeMode);
       localStorage.setItem('festive_pulse_24h_time', String(is24HourTime));
       localStorage.setItem('festive_pulse_dark_mode', String(isDarkMode));
+      localStorage.setItem('festive_pulse_fx_mode', fxMode);
     } catch (e) {}
-  }, [targetTimeMode, is24HourTime, isDarkMode]);
+  }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
 
   const confettiEndTimeRef = useRef(0);
   const isConfettiActiveRef = useRef(false);
@@ -1984,17 +2008,33 @@ function MainApp() {
   const settingsMenuRef = useRef(null);
   const navChimeMenuRef = useRef(null);
   const fsChimeMenuRef = useRef(null);
+  const navBarRef = useRef(null);
+  const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
-  const manualTrackOverrideRef = useRef(false);
   const toastTimeoutRef = useRef(null);
-  const fullscreenAnimTimeoutRef = useRef(null);
-  const fullscreenRafRef = useRef(null);
+  const exitFullscreenTimerRef = useRef(null);
+
+  useEffect(() => {
+    const navEl = navBarRef.current;
+    if (!navEl) return;
+    const updateHeight = () => {
+      const h = navEl.getBoundingClientRect().height;
+      if (h > 0) setNavHeight(Math.ceil(h));
+    };
+    updateHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateHeight);
+      ro.observe(navEl);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-      if (fullscreenAnimTimeoutRef.current) clearTimeout(fullscreenAnimTimeoutRef.current);
-      if (fullscreenRafRef.current) cancelAnimationFrame(fullscreenRafRef.current);
+      if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
     };
   }, []);
 
@@ -2032,7 +2072,6 @@ function MainApp() {
   } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
 
   const handleSelectTrack = useCallback((trackId, msg) => {
-    manualTrackOverrideRef.current = true;
     selectTrack(trackId, msg, false, false);
     setOpenChimeMenuLocation(null);
   }, [selectTrack]);
@@ -2099,17 +2138,6 @@ function MainApp() {
 
   const filteredEvents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const WINTER_EVENT_IDS = new Set([
-      'nye-day',
-      'lunar-ny',
-      'valentines',
-      'family-day',
-      'solstice',
-      'xmas-eve',
-      'xmas',
-      'boxing-day',
-      'nye-eve'
-    ]);
     return HOLIDAY_CATALOG
       .filter((item) => {
         const matchesCategory =
@@ -2135,155 +2163,160 @@ function MainApp() {
   }, [activeCategory, searchQuery, sortOrder, now, targetTimeMode, countdownMap]);
 
   const heroEvent = useMemo(() => {
-    if (filteredEvents.length === 0) return null;
-    const todayEvent = filteredEvents.find((e) => Boolean(countdownMap[e.id]?.isToday));
-    if (todayEvent && sortOrder === 'earliest') return todayEvent;
-    return filteredEvents[0];
-  }, [filteredEvents, sortOrder, countdownMap]);
+    const categoryEvents = activeCategory === 'all'
+      ? HOLIDAY_CATALOG
+      : HOLIDAY_CATALOG.filter(e =>
+          activeCategory === 'winter' ? WINTER_EVENT_IDS.has(e.id) : e.category === activeCategory
+        );
+
+    if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
+
+    const todayCategoryEvent = categoryEvents.find(e => {
+      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
+      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+    });
+    if (todayCategoryEvent) return todayCategoryEvent;
+
+    const sorted = [...categoryEvents].sort((a, b) => {
+      return getNextTargetDate(a, now, targetTimeMode) - getNextTargetDate(b, now, targetTimeMode);
+    });
+
+    return sorted[0] || categoryEvents[0];
+  }, [activeCategory, now, targetTimeMode]);
 
   const fullscreenEvent = useMemo(() => {
     if (!fullscreenEventId) return null;
-    return HOLIDAY_CATALOG.find((e) => e.id === fullscreenEventId) || null;
+    return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
   }, [fullscreenEventId]);
 
-  const handleOpenFullscreen = useCallback((eventObj) => {
-    if (!eventObj?.id) return;
-    setOpenChimeMenuLocation(null);
-    setIsSettingsOpen(false);
-    try {
-      const savedFx = localStorage.getItem('festive_pulse_fx_mode');
-      setFxMode(
-        ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(savedFx)
-          ? savedFx
-          : 'auto'
-      );
-    } catch (e) {
-      setFxMode('auto');
-    }
-    setFullscreenEventId(eventObj.id);
-  }, []);
-
-  const handleExitFullscreen = useCallback(() => {
-    setOpenChimeMenuLocation(null);
-    try {
-      const savedFx = localStorage.getItem('festive_pulse_fx_mode');
-      setFxMode(
-        ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'].includes(savedFx)
-          ? savedFx
-          : 'auto'
-      );
-    } catch (e) {
-      setFxMode('auto');
-    }
-    setFullscreenEventId(null);
-    if (spotlightDefaultTrack && !manualTrackOverrideRef.current) {
-      selectTrack(spotlightDefaultTrack, null, false, true);
-    }
-  }, [selectTrack, spotlightDefaultTrack]);
+  const effectiveFxMode = useMemo(() => {
+    if (fxMode === 'off') return 'off';
+    if (fxMode !== 'auto') return fxMode;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    return activeHoliday?.defaultFx || 'snow';
+  }, [fxMode, fullscreenEvent, heroEvent]);
 
   useEffect(() => {
-    if (fullscreenAnimTimeoutRef.current) {
-      clearTimeout(fullscreenAnimTimeoutRef.current);
-      fullscreenAnimTimeoutRef.current = null;
+    const activeEvent = fullscreenEvent || heroEvent;
+    if (activeEvent && activeEvent.defaultTrack && activeTrack !== 'off') {
+      const targetTrack = activeEvent.defaultTrack;
+      if (activeTrack !== targetTrack) {
+        selectTrack(targetTrack, null, true, true);
+      }
     }
-    if (fullscreenRafRef.current) {
-      cancelAnimationFrame(fullscreenRafRef.current);
-      fullscreenRafRef.current = null;
-    }
-
-    if (fullscreenEvent) {
-      setRenderedFullscreenEvent(fullscreenEvent);
-      setIsFullscreenVisible(false);
-      fullscreenRafRef.current = requestAnimationFrame(() => {
-        fullscreenRafRef.current = requestAnimationFrame(() => {
-          setIsFullscreenVisible(true);
-        });
-      });
-    } else if (renderedFullscreenEvent) {
-      setIsFullscreenVisible(false);
-      fullscreenAnimTimeoutRef.current = setTimeout(() => {
-        setRenderedFullscreenEvent(null);
-        fullscreenAnimTimeoutRef.current = null;
-      }, 650);
-    }
-  }, [fullscreenEvent, renderedFullscreenEvent]);
+  }, [heroEvent?.id, fullscreenEvent?.id, activeTrack, selectTrack]);
 
   const heroTime = useMemo(
     () => (heroEvent ? countdownMap[heroEvent.id] : computeCountdown(null, now, targetTimeMode)),
     [heroEvent, countdownMap, now, targetTimeMode]
   );
 
-  const activeModalEvent = fullscreenEvent || renderedFullscreenEvent;
   const fullscreenTime = useMemo(
-    () => (activeModalEvent ? countdownMap[activeModalEvent.id] : null),
-    [activeModalEvent, countdownMap]
+    () => (fullscreenEvent ? countdownMap[fullscreenEvent.id] : null),
+    [fullscreenEvent, countdownMap]
   );
 
-  const effectiveFxMode = useMemo(() => {
-    if (fxMode === 'off') return 'off';
-    if (fxMode !== 'auto') return fxMode;
-    const activeHoliday = activeModalEvent || heroEvent;
-    return activeHoliday?.defaultFx || 'snow';
-  }, [fxMode, activeModalEvent, heroEvent]);
+  const handleCloseFullscreen = useCallback(() => {
+    if (!fullscreenEventId || isExitingFullscreen) return;
+    setOpenChimeMenuLocation(null);
+    setIsExitingFullscreen(true);
+    if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
+    exitFullscreenTimerRef.current = setTimeout(() => {
+      setFullscreenEventId(null);
+      setIsExitingFullscreen(false);
+    }, 600);
+  }, [fullscreenEventId, isExitingFullscreen]);
 
+  // Outside pointerdown & keyboard shortcuts ('Escape', 'm' mute toggle, 'c' confetti)
   useEffect(() => {
-    const handlePointerDown = (e) => {
-      const target = e.target;
-      if (isSettingsOpen && settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
-        setIsSettingsOpen(false);
-      }
-      if (openChimeMenuLocation === 'nav' && navChimeMenuRef.current && !navChimeMenuRef.current.contains(target)) {
-        setOpenChimeMenuLocation(null);
-      }
-      if (openChimeMenuLocation === 'fullscreen' && fsChimeMenuRef.current && !fsChimeMenuRef.current.contains(target)) {
-        setOpenChimeMenuLocation(null);
-      }
+    const handleClickOutside = (e) => {
+      const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
+      const inNavChime = navChimeMenuRef.current && navChimeMenuRef.current.contains(e.target);
+      const inFs = fsChimeMenuRef.current && fsChimeMenuRef.current.contains(e.target);
+      if (!inSettings) setIsSettingsOpen(false);
+      if (!inNavChime && !inFs) setOpenChimeMenuLocation(null);
     };
-    document.addEventListener('pointerdown', handlePointerDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-    };
-  }, [isSettingsOpen, openChimeMenuLocation]);
 
-  useEffect(() => {
     const handleKeyDown = (e) => {
-      const tag = e.target?.tagName?.toLowerCase();
-      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
-      if (isTyping) return;
-
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (e.key === 'Escape') {
         if (openChimeMenuLocation) {
           setOpenChimeMenuLocation(null);
         } else if (isSettingsOpen) {
           setIsSettingsOpen(false);
         } else if (fullscreenEventId) {
-          handleExitFullscreen();
+          handleCloseFullscreen();
         }
-      } else if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        toggleConfettiWaterfall('Confetti toggled with shortcut [C]');
-      } else if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (activeTrack === 'off') {
-          const target = spotlightDefaultTrack || 'ambient';
-          selectTrack(target, `${TRACK_LABELS[target]} Active [M]`, false, true);
-        } else {
-          selectTrack('off', 'Chimes Muted [M]');
-        }
+      } else if (e.key.toLowerCase() === 'm') {
+        togglePlayPause();
+      } else if (e.key.toLowerCase() === 'c') {
+        toggleConfettiWaterfall('Celebration Confetti!');
       }
     };
 
+    document.addEventListener('pointerdown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    fullscreenEventId,
-    openChimeMenuLocation,
-    isSettingsOpen,
-    activeTrack,
-    spotlightDefaultTrack,
-    selectTrack,
-    toggleConfettiWaterfall,
-    handleExitFullscreen
-  ]);
 
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId, handleCloseFullscreen]);
+
+  // Exact wall-clock second-boundary aligned tick loop
+  useEffect(() => {
+    let timeoutId;
+    let isCancelled = false;
+
+    const getSnappedNow = () => new Date(Math.floor(Date.now() / 1000) * 1000);
+
+    const scheduleNextTick = () => {
+      const currentMs = Date.now();
+      const msUntilNextSecond = 1000 - (currentMs % 1000) + 15;
+      timeoutId = setTimeout(() => {
+        if (isCancelled) return;
+        setNow(getSnappedNow());
+        scheduleNextTick();
+      }, msUntilNextSecond);
+    };
+
+    setNow(getSnappedNow());
+    scheduleNextTick();
+
+    const handleVisibilitySync = () => {
+      if (document.visibilityState === 'visible') {
+        setNow(getSnappedNow());
+        clearTimeout(timeoutId);
+        scheduleNextTick();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilitySync);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+      document.removeEventListener('visibilitychange', handleVisibilitySync);
+    };
+  }, []);
+
+  // Sync html & body background color with theme & lock background scroll during fullscreen
+  useEffect(() => {
+    const bgHex = isDarkMode ? '#020617' : '#f8fafc';
+    document.documentElement.style.backgroundColor = bgHex;
+    document.body.style.backgroundColor = bgHex;
+  }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!fullscreenEventId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [fullscreenEventId]);
+
+  // Interactive Particle & Confetti Canvas Effect
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2291,8 +2324,9 @@ function MainApp() {
     if (!ctx) return;
 
     let animationFrameId;
-    const MAX_BURST_PARTICLES = 160;
     const extraBurstParticles = [];
+    const burstSparks = [];
+    const MAX_BURST_PARTICLES = 160;
     const confettiColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
 
     const initWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
@@ -2314,36 +2348,45 @@ function MainApp() {
       colorIndex: idx % 3
     }));
 
-    const createConfettiRibbon = (w, h, startAtTop = false) => ({
-      x: Math.random() * w,
-      y: startAtTop ? -20 - Math.random() * 140 : Math.random() * h,
-      vx: (Math.random() - 0.5) * 2.4,
-      vy: Math.random() * 2.2 + 1.8,
-      width: Math.random() * 7 + 5,
-      height: Math.random() * 4 + 3,
-      rotation: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.16,
-      flip: Math.random() * Math.PI * 2,
-      flipSpeed: Math.random() * 0.14 + 0.06,
-      swayPhase: Math.random() * Math.PI * 2,
-      color: confettiColors[Math.floor(Math.random() * confettiColors.length)],
-      isConfetti: true
-    });
-
-    let waterfallRibbons = Array.from({ length: 70 }).map(() =>
-      createConfettiRibbon(canvas.width || initWidth, canvas.height || initHeight, false)
-    );
-
-    const resetConfettiPositions = () => {
-      const w = canvas.width || (typeof window !== 'undefined' ? window.innerWidth : 1024);
-      const h = canvas.height || (typeof window !== 'undefined' ? window.innerHeight : 768);
-      waterfallRibbons = Array.from({ length: 70 }).map(() => createConfettiRibbon(w, h, true));
-      extraBurstParticles.length = 0;
+    const resize = () => {
+      const prevW = canvas.width || window.innerWidth;
+      const prevH = canvas.height || window.innerHeight;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      if (prevW > 0 && prevH > 0) {
+        const scaleX = canvas.width / prevW;
+        const scaleY = canvas.height / prevH;
+        particles.forEach((p) => {
+          p.x = Math.min(canvas.width, Math.max(0, p.x * scaleX));
+          p.y = Math.min(canvas.height, Math.max(0, p.y * scaleY));
+        });
+      }
     };
+    resize();
+    window.addEventListener('resize', resize);
 
-    resetConfettiPositionsRef.current = resetConfettiPositions;
+    const confettiParticles = Array.from({ length: 110 }).map(() => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * -window.innerHeight,
+      w: Math.random() * 10 + 6,
+      h: Math.random() * 6 + 4,
+      speedY: Math.random() * 3.5 + 2,
+      speedX: (Math.random() - 0.5) * 1.5,
+      oscillation: Math.random() * Math.PI * 2,
+      oscSpeed: Math.random() * 0.08 + 0.03,
+      rotation: Math.random() * 360,
+      rotSpeed: (Math.random() - 0.5) * 8,
+      color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
+    }));
 
-    const burstSparks = [];
+    const resetConfetti = () => {
+      confettiParticles.forEach((c) => {
+        c.x = Math.random() * canvas.width;
+        c.y = Math.random() * -canvas.height - 20;
+      });
+    };
+    resetConfettiPositionsRef.current = resetConfetti;
+
     const spawnFireworkBurst = (bx, by) => {
       const burstColors = ['#f59e0b', '#f43f5e', '#38bdf8', '#a855f7', '#34d399', '#fbbf24'];
       const count = 28;
@@ -2360,27 +2403,6 @@ function MainApp() {
           vy: Math.sin(angle) * speed,
           alpha: 1,
           color: burstColors[(i + Math.floor(Math.random() * 3)) % burstColors.length]
-        });
-      }
-    };
-
-    const spawnClickConfettiBurst = (bx, by) => {
-      const burstColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
-      for (let i = 0; i < 24; i++) {
-        if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
-          extraBurstParticles.shift();
-        }
-        const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.35;
-        const speed = Math.random() * 4.5 + 1.6;
-        extraBurstParticles.push({
-          x: bx,
-          y: by,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 1.2,
-          radius: Math.random() * 4 + 2.5,
-          life: 1,
-          decay: Math.random() * 0.018 + 0.014,
-          color: burstColors[i % burstColors.length]
         });
       }
     };
@@ -2482,29 +2504,30 @@ function MainApp() {
       ctx.restore();
     };
 
-    const resize = () => {
-      const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
-      const h = typeof window !== 'undefined' ? window.innerHeight : 768;
-      const prevW = canvas.width || w;
-      const prevH = canvas.height || h;
-      canvas.width = w;
-      canvas.height = h;
-      if (prevW > 0 && prevH > 0) {
-        const scaleX = canvas.width / prevW;
-        const scaleY = canvas.height / prevH;
-        particles.forEach((p) => {
-          p.x = Math.min(canvas.width, Math.max(0, p.x * scaleX));
-          p.y = Math.min(canvas.height, Math.max(0, p.y * scaleY));
-        });
-        waterfallRibbons.forEach((r) => {
-          r.x = Math.min(canvas.width, Math.max(0, r.x * scaleX));
-          r.y = Math.min(canvas.height, Math.max(0, r.y * scaleY));
+    const spawnBurst = (clientX, clientY) => {
+      for (let i = 0; i < 20; i++) {
+        if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
+          extraBurstParticles.shift();
+        }
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 5 + 2;
+        extraBurstParticles.push({
+          x: clientX,
+          y: clientY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: Math.random() * 4 + 2,
+          life: 1,
+          decay: Math.random() * 0.015 + 0.008,
+          color: effectiveFxMode === 'stars' ? '#f59e0b' : (isDarkMode ? '#38bdf8' : '#1e293b')
         });
       }
     };
 
-    resize();
-    window.addEventListener('resize', resize);
+    const isInteractiveTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      return Boolean(target.closest('button, input, select, a, [role="dialog"], [role="menu"], nav'));
+    };
 
     const handleMouseMove = (e) => {
       mouseRef.current.x = e.clientX;
@@ -2512,10 +2535,11 @@ function MainApp() {
     };
 
     const handleMouseDown = (e) => {
+      if (isInteractiveTarget(e.target)) return;
+      mouseRef.current.isDown = true;
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
-      mouseRef.current.isDown = true;
-      spawnClickConfettiBurst(e.clientX, e.clientY);
+      spawnBurst(e.clientX, e.clientY);
     };
 
     const handleMouseUp = () => {
@@ -2523,12 +2547,13 @@ function MainApp() {
     };
 
     const handleTouchStart = (e) => {
+      if (isInteractiveTarget(e.target)) return;
       const touch = e.touches?.[0];
       if (!touch) return;
+      mouseRef.current.isDown = true;
       mouseRef.current.x = touch.clientX;
       mouseRef.current.y = touch.clientY;
-      mouseRef.current.isDown = true;
-      spawnClickConfettiBurst(touch.clientX, touch.clientY);
+      spawnBurst(touch.clientX, touch.clientY);
     };
 
     const handleTouchMove = (e) => {
@@ -2550,11 +2575,38 @@ function MainApp() {
     window.addEventListener('blur', handleMouseUp);
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
-    window.addEventListener('touchend', handleTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('touchcancel', handleTouchEnd);
 
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (Date.now() < confettiEndTimeRef.current) {
+        confettiParticles.forEach((c) => {
+          c.y += c.speedY;
+          c.oscillation += c.oscSpeed;
+          c.x += c.speedX + Math.sin(c.oscillation) * 1.5;
+          c.rotation += c.rotSpeed;
+
+          if (c.y > canvas.height + 20) {
+            c.y = -20;
+            c.x = Math.random() * canvas.width;
+          }
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate((c.rotation * Math.PI) / 180);
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+          ctx.restore();
+        });
+      } else if (isConfettiActiveRef.current || confettiEndTimeRef.current > 0) {
+        confettiEndTimeRef.current = 0;
+        resetConfetti();
+        if (isConfettiActiveRef.current) {
+          setIsConfettiActive(false);
+        }
+      }
 
       if (effectiveFxMode !== 'off') {
         const mode = effectiveFxMode;
@@ -2725,61 +2777,25 @@ function MainApp() {
             ctx.fill();
           }
         });
-      }
 
-      if (isConfettiActiveRef.current) {
-        const withinTimer = Date.now() < confettiEndTimeRef.current;
+        for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
+          const bp = extraBurstParticles[i];
+          bp.x += bp.vx;
+          bp.y += bp.vy;
+          bp.life -= bp.decay;
 
-        waterfallRibbons.forEach((r) => {
-          r.rotation += r.rotSpeed;
-          r.flip += r.flipSpeed;
-          r.swayPhase += 0.05;
-          r.x += Math.sin(r.swayPhase) * 1.1 + r.vx * 0.35;
-          r.y += r.vy;
-
-          if (r.y > canvas.height + 20) {
-            if (withinTimer) {
-              r.y = -20 - Math.random() * 60;
-              r.x = Math.random() * canvas.width;
-            }
+          if (bp.life <= 0) {
+            extraBurstParticles.splice(i, 1);
+            continue;
           }
 
-          if (r.y <= canvas.height + 30) {
-            ctx.save();
-            ctx.translate(r.x, r.y);
-            ctx.rotate(r.rotation);
-            const scaleY = Math.max(0.2, Math.abs(Math.cos(r.flip)));
-            ctx.scale(1, scaleY);
-            ctx.fillStyle = r.color;
-            ctx.fillRect(-r.width / 2, -r.height / 2, r.width, r.height);
-            ctx.restore();
-          }
-        });
-
-        if (!withinTimer && waterfallRibbons.every((r) => r.y > canvas.height + 25)) {
-          confettiEndTimeRef.current = 0;
-          setIsConfettiActive(false);
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
+          ctx.fillStyle = bp.color;
+          ctx.globalAlpha = bp.life;
+          ctx.fill();
+          ctx.globalAlpha = 1.0;
         }
-      }
-
-      for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
-        const bp = extraBurstParticles[i];
-        bp.x += bp.vx;
-        bp.y += bp.vy;
-        bp.vy += 0.08;
-        bp.life -= bp.decay;
-
-        if (bp.life <= 0) {
-          extraBurstParticles.splice(i, 1);
-          continue;
-        }
-
-        ctx.beginPath();
-        ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
-        ctx.fillStyle = bp.color;
-        ctx.globalAlpha = bp.life;
-        ctx.fill();
-        ctx.globalAlpha = 1.0;
       }
 
       animationFrameId = requestAnimationFrame(render);
@@ -2801,6 +2817,18 @@ function MainApp() {
       cancelAnimationFrame(animationFrameId);
     };
   }, [effectiveFxMode, isDarkMode]);
+
+  const handleOpenFullscreen = useCallback((item) => {
+    if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
+    setIsExitingFullscreen(false);
+    setIsSettingsOpen(false);
+    setOpenChimeMenuLocation(null);
+    setFullscreenEventId(item.id);
+    if (item.defaultTrack) {
+      selectTrack(item.defaultTrack, null, true, true);
+    }
+    triggerToast(`Fullscreen: ${item.title}`);
+  }, [selectTrack, triggerToast]);
 
   const formattedLiveTime = useMemo(
     () =>
@@ -2851,6 +2879,53 @@ function MainApp() {
         @keyframes fpSlideUp {
           from { opacity: 0; transform: translateY(0.75rem); }
           to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fpModalFadeIn {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes fpModalFadeOut {
+          from { opacity: 1; transform: scale(1); }
+          to { opacity: 0; transform: scale(0.95); }
+        }
+        @keyframes fpStageItemIn {
+          from { opacity: 0; transform: translateY(18px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes fpAmbientFloat {
+          0%, 100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+          50% { transform: translate(-50%, -52%) scale(1.06) rotate(4deg); }
+        }
+        @keyframes fpAuraPulse {
+          0%, 100% { opacity: 0.35; transform: scale(0.95); }
+          50% { opacity: 0.65; transform: scale(1.08); }
+        }
+        .animate-fullscreen-in {
+          animation: fpModalFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+          will-change: opacity, transform;
+        }
+        .animate-fullscreen-out {
+          animation: fpModalFadeOut 0.6s cubic-bezier(0.4, 0, 1, 1) both;
+          will-change: opacity, transform;
+          pointer-events: none;
+        }
+        .animate-fs-stage-1 {
+          animation: fpStageItemIn 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+        }
+        .animate-fs-stage-2 {
+          animation: fpStageItemIn 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+        }
+        .animate-fs-stage-3 {
+          animation: fpStageItemIn 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.45s both;
+        }
+        .animate-fs-stage-4 {
+          animation: fpStageItemIn 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.6s both;
+        }
+        .animate-fs-watermark {
+          animation: fpAmbientFloat 14s ease-in-out infinite;
+        }
+        .animate-fs-aura {
+          animation: fpAuraPulse 10s ease-in-out infinite;
         }
         .animate-in.fade-in {
           animation: fpFadeIn 0.18s ease-out both;
@@ -2972,22 +3047,17 @@ function MainApp() {
             padding-top: 0 !important;
           }
         }
-        @media (max-width: 1366px) and (max-height: 768px) {
-          .fs-toolbar-time-top {
-            display: flex !important;
-          }
-          .fs-bottom-time-mobile {
-            display: none !important;
-          }
-        }
       `}</style>
 
       <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-[150]" />
 
       {/* Nav Header */}
-      <nav className={`sticky top-0 z-40 backdrop-blur-xl border-b px-4 lg:px-8 py-3.5 transition-colors ${
-        isDarkMode ? 'border-slate-800/80 bg-slate-950/80 text-slate-100' : 'border-slate-200/50 bg-white/70 text-slate-900'
-      }`}>
+      <nav
+        ref={navBarRef}
+        className={`fixed top-0 inset-x-0 z-40 backdrop-blur-xl border-b px-4 lg:px-8 py-3.5 transition-colors ${
+        isDarkMode ? 'border-slate-800/80 bg-slate-950/85 text-slate-100' : 'border-slate-200/60 bg-white/80 text-slate-900'
+      }`}
+      >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shadow-lg">
@@ -3188,9 +3258,6 @@ function MainApp() {
                         onChange={(e) => {
                           const nextMode = e.target.value;
                           setFxMode(nextMode);
-                          try {
-                            localStorage.setItem('festive_pulse_fx_mode', nextMode);
-                          } catch (err) {}
                           triggerToast(`Particles: ${FX_PRESET_LABELS[nextMode] || nextMode.toUpperCase()}`);
                         }}
                         className={`px-3 py-2 rounded-xl border text-xs font-semibold flex-1 focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
@@ -3371,7 +3438,10 @@ function MainApp() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 lg:px-8 py-8 space-y-10">
+      <main
+        style={{ paddingTop: `${navHeight + 24}px` }}
+        className="max-w-7xl mx-auto px-4 lg:px-8 pb-8 space-y-10"
+      >
         {/* Spotlight Banner */}
         {heroEvent && (
           <section className={`relative rounded-3xl overflow-hidden p-6 sm:p-10 border border-amber-500/20 shadow-2xl bg-gradient-to-br ${heroEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white transition-all duration-500`}>
@@ -3526,37 +3596,36 @@ function MainApp() {
       </main>
 
       {/* Fullscreen Modal View */}
-      {activeModalEvent && fullscreenTime && (
+      {fullscreenEvent && fullscreenTime && (
         <div
           onCopy={handleBlockClipboard}
           onCut={handleBlockClipboard}
           onPaste={handleBlockClipboard}
           onContextMenu={handleBlockClipboard}
-          style={{
-            opacity: isFullscreenVisible ? 1 : 0,
-            transform: isFullscreenVisible ? 'scale(1)' : 'scale(0.96)',
-            transition: 'opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1)',
-            pointerEvents: isFullscreenVisible ? 'auto' : 'none'
-          }}
-          className={`fs-modal-root select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${activeModalEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto`}
+          className={`fs-modal-root select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${fullscreenEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto overflow-x-hidden ${
+            isExitingFullscreen ? 'animate-fullscreen-out' : 'animate-fullscreen-in'
+          }`}
         >
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-10 pointer-events-none">
-            <IconMapper name={activeModalEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
+          {/* Ambient radial glow */}
+          <div className="animate-fs-aura absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.16),transparent_65%)]" />
+
+          {/* Floating background watermark icon */}
+          <div className="animate-fs-watermark absolute top-1/2 left-1/2 opacity-10 pointer-events-none">
+            <IconMapper name={fullscreenEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
           </div>
 
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[110] shrink-0">
             <div
               aria-label="Current local time"
-              className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/25 text-amber-300 text-xs font-mono font-semibold tabular-nums items-center space-x-1.5 shadow-lg"
+              className="fs-toolbar-time-top hidden px-2.5 py-1.5 rounded-xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-amber-300 text-[11px] font-mono font-semibold tabular-nums items-center space-x-1.5 shadow-lg"
             >
-              <IconClock className="w-4 h-4 shrink-0" />
+              <IconClock className="w-3.5 h-3.5 shrink-0" />
               <span>{formattedLiveTime}</span>
             </div>
 
             <button
               onClick={() => {
-                const modes = ['auto', 'snow', 'stars', 'hearts', 'leaves', 'fireworks', 'embers', 'petals', 'spooky', 'shamrocks', 'poppies', 'off'];
-                const next = modes[(modes.indexOf(fxMode) + 1) % modes.length];
+                const next = FX_MODES[(FX_MODES.indexOf(fxMode) + 1) % FX_MODES.length];
                 setFxMode(next);
                 triggerToast(`Particles: ${FX_PRESET_LABELS[next] || next.toUpperCase()}`);
               }}
@@ -3567,7 +3636,7 @@ function MainApp() {
             </button>
 
             <button
-              onClick={() => toggleConfettiWaterfall(`Celebration for ${activeModalEvent.title}!`)}
+              onClick={() => toggleConfettiWaterfall(`Celebration for ${fullscreenEvent.title}!`)}
               className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl text-white font-bold text-[11px] sm:text-xs shadow-lg transition flex items-center space-x-1 sm:space-x-1.5 ${
                 isConfettiActive
                   ? 'bg-rose-500 hover:bg-rose-600 animate-pulse'
@@ -3610,7 +3679,7 @@ function MainApp() {
 
             <button
               aria-label="Exit fullscreen"
-              onClick={handleExitFullscreen}
+              onClick={handleCloseFullscreen}
               className="p-2 sm:p-3 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 transition shadow-lg"
             >
               <IconMinimize className="w-4 h-4 sm:w-6 sm:h-6" />
@@ -3618,26 +3687,26 @@ function MainApp() {
           </div>
 
           <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
-            <div className="fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
-              <IconMapper name={activeModalEvent.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>{activeModalEvent.category} Celebration</span>
+            <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
+              <IconMapper name={fullscreenEvent.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span>{fullscreenEvent.category} Celebration</span>
             </div>
 
-            <h2 className="fs-title text-3xl sm:text-5xl md:text-7xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
-              {activeModalEvent.title}
+            <h2 className="animate-fs-stage-2 fs-title text-3xl sm:text-5xl md:text-7xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
+              {fullscreenEvent.title}
             </h2>
 
             {fullscreenTime.isToday ? (
-              <div className="fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
+              <div className="animate-fs-stage-3 fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
                   CELEBRATING TODAY 🎉
                 </span>
                 <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
-                  Happy {activeModalEvent.title}!
+                  Happy {fullscreenEvent.title}!
                 </p>
               </div>
             ) : (
-              <div className="fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
+              <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
                 {[
                   { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days },
                   { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours },
@@ -3657,46 +3726,39 @@ function MainApp() {
               </div>
             )}
 
-            <p className="fs-desc text-slate-200 text-xs sm:text-lg max-w-2xl mx-auto leading-relaxed px-2">
-              {activeModalEvent.description}
-            </p>
+            <div className="animate-fs-stage-4 space-y-2.5 sm:space-y-4">
+              <p className="fs-desc text-slate-200 text-xs sm:text-lg max-w-2xl mx-auto leading-relaxed px-2">
+                {fullscreenEvent.description}
+              </p>
 
-            {activeModalEvent.quote && (
-              <blockquote className="fs-quote italic text-amber-200/85 text-xs sm:text-base font-serif max-w-xl mx-auto px-2">
-                “{activeModalEvent.quote}”
-              </blockquote>
-            )}
+              {fullscreenEvent.quote && (
+                <blockquote className="fs-quote italic text-amber-200/85 text-xs sm:text-base font-serif max-w-xl mx-auto px-2">
+                  “{fullscreenEvent.quote}”
+                </blockquote>
+              )}
 
-            <div className="pt-0.5 sm:pt-1">
-              <div className="fs-target inline-flex items-center space-x-1.5 px-3.5 py-1 sm:px-4 sm:py-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/15 text-[11px] sm:text-sm font-semibold text-amber-200 tracking-wide shadow-md">
-                <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
-                <span>
-                  Target Date: {fullscreenTime.targetDate.toLocaleDateString(undefined, {
-                    weekday: 'long',
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric'
-                  })}
-                </span>
+              <div className="pt-0.5 sm:pt-1">
+                <div className="fs-target inline-flex items-center space-x-1.5 px-3.5 py-1 sm:px-4 sm:py-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/15 text-[11px] sm:text-sm font-semibold text-amber-200 tracking-wide shadow-md">
+                  <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+                  <span>
+                    Target Date: {fullscreenTime.targetDate.toLocaleDateString(undefined, {
+                      weekday: 'long',
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
           <div
-            style={{
-              opacity: isFullscreenVisible ? 1 : 0,
-              transform: isFullscreenVisible ? 'translateY(0)' : 'translateY(12px)',
-              transition: 'opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms'
-            }}
-            className="fs-bottom-time-mobile w-full flex justify-center z-[110] shrink-0 pt-1"
+            aria-label="Current local time"
+            className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 px-3.5 py-1.5 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-amber-300 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
           >
-            <div
-              aria-label="Current local time"
-              className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/25 text-amber-300 text-xs sm:text-sm font-mono font-semibold tabular-nums flex items-center space-x-2 shadow-lg"
-            >
-              <IconClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>{formattedLiveTime}</span>
-            </div>
+            <IconClock className="w-3.5 h-3.5 shrink-0" />
+            <span>{formattedLiveTime}</span>
           </div>
         </div>
       )}
