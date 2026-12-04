@@ -1439,13 +1439,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
           const nowEpochMs = Date.now();
           const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
           const msIntoSecond = nowEpochMs % 1000;
-          
-          if (msIntoSecond < 120) {
-            const expectedStep = currentSecond % 60;
-            if (songStepRef.current !== expectedStep) {
-              songStepRef.current = expectedStep;
-              scheduleVoice(523.25, ctx.currentTime, 0.8, 0.18, false);
-            }
+          const expectedStep = currentSecond % 60;
+
+          if (songStepRef.current !== expectedStep) {
+            songStepRef.current = expectedStep;
+            const exactNoteStartTime = Math.max(ctx.currentTime, ctx.currentTime - (msIntoSecond / 1000));
+            scheduleVoice(523.25, exactNoteStartTime, 0.75, 0.18, false);
           }
           return;
         }
@@ -3617,7 +3616,7 @@ function MainApp() {
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[110] shrink-0">
             <div
               aria-label="Current local time"
-              className="fs-toolbar-time-top hidden px-2.5 py-1.5 rounded-xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-amber-300 text-[11px] font-mono font-semibold tabular-nums items-center space-x-1.5 shadow-lg"
+              className="fs-toolbar-time-top hidden sm:flex px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-amber-300 text-[11px] sm:text-xs font-mono font-semibold tabular-nums items-center space-x-1.5 shadow-lg"
             >
               <IconClock className="w-3.5 h-3.5 shrink-0" />
               <span>{formattedLiveTime}</span>
