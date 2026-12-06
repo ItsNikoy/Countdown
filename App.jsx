@@ -690,6 +690,15 @@ const WINTER_EVENT_IDS = new Set([
   'nye-eve'
 ]);
 
+const CANADA_EVENT_IDS = new Set([
+  'family-day',
+  'victoria-day',
+  'canada-day',
+  'thanksgiving-canada',
+  'remembrance-day',
+  'boxing-day'
+]);
+
 const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
   const target = new Date(baseDate.getTime());
   if (isNaN(target.getTime())) return new Date();
@@ -713,7 +722,7 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
 };
 
 const getNextTargetDate = (eventObj, now, targetTimeMode) => {
-  if (!eventObj) return new Date();
+  if (!eventObj) return new Date(now.getTime());
   let year = now.getFullYear();
   let target = applyTargetTimeOfDay(getDynamicHolidayDateForYear(eventObj, year), eventObj, targetTimeMode);
   while (target < now) {
@@ -765,6 +774,67 @@ const computeCountdown = (eventObj, now, targetTimeMode) => {
     isToday: false,
     targetDate: nextTarget
   };
+};
+
+/* ============================================================================
+ * 2B. NETWORK TIME SERVER SYNC WITH AUTOMATIC LOCAL CLOCK FALLBACK
+ * ============================================================================ */
+
+let serverClockOffsetMs = 0;
+let isTimeSyncInFlight = false;
+
+const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
+
+const TIME_SERVER_ENDPOINTS = [
+  {
+    url: 'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
+    parse: (data) => (data?.dateTime ? Date.parse(`${data.dateTime}Z`) : NaN)
+  },
+  {
+    url: 'https://time.now/developer/api/timezone/Etc/UTC',
+    parse: (data) => (data?.unixtime ? Number(data.unixtime) * 1000 : NaN)
+  }
+];
+
+const syncWithTimeServers = async () => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    serverClockOffsetMs = 0;
+    return false;
+  }
+  if (isTimeSyncInFlight) return false;
+  isTimeSyncInFlight = true;
+
+  try {
+    for (const endpoint of TIME_SERVER_ENDPOINTS) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+      try {
+        const t0 = Date.now();
+        const res = await fetch(endpoint.url, {
+          cache: 'no-store',
+          signal: controller ? controller.signal : undefined
+        });
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const t1 = Date.now();
+        const serverUtcMs = endpoint.parse(data);
+        if (Number.isFinite(serverUtcMs) && serverUtcMs > 0) {
+          const rtt = Math.max(0, t1 - t0);
+          const estimatedLocalAtResponse = t0 + rtt / 2;
+          serverClockOffsetMs = Math.round(serverUtcMs - estimatedLocalAtResponse);
+          return true;
+        }
+      } catch (e) {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+    }
+
+    serverClockOffsetMs = 0;
+    return false;
+  } finally {
+    isTimeSyncInFlight = false;
+  }
 };
 
 /* ============================================================================
@@ -961,6 +1031,7 @@ const getPngArtworkUrl = () => {
 function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const [activeTrack, setActiveTrack] = useState('off');
   const [isAudioActuallyPlaying, setIsAudioActuallyPlaying] = useState(false);
+  const [hasAutoplayUnlocked, setHasAutoplayUnlocked] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const activeTrackRef = useRef('off');
   const spotlightTrackRef = useRef(spotlightTrack);
@@ -996,7 +1067,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const effectiveId = trackId === 'off' ? (lastPlayTrackRef.current || fallback) : trackId;
     const duration = TRACK_DURATIONS[effectiveId] || 60;
     if (effectiveId === 'timed' && audioCtxRef.current) {
-      const nowEpochMs = Date.now();
+      const nowEpochMs = getSyncedNowMs();
       const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
       const fractionalPart = (nowEpochMs % 1000) / 1000;
       return currentSecond + fractionalPart;
@@ -1117,11 +1188,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const selectTrack = useCallback((trackId, toastMsg, isAutoSwitch = false, keepAutoSwitch = false) => {
     if (!isAutoSwitch) {
       hasUserInteractedRef.current = true;
+      setHasAutoplayUnlocked(true);
       if (!keepAutoSwitch) {
         manualTrackOverrideRef.current = true;
       }
     }
-    if (isAutoSwitch && (!hasUserInteractedRef.current || manualTrackOverrideRef.current || activeTrackRef.current === 'off')) {
+    if (isAutoSwitch && (!hasUserInteractedRef.current || (manualTrackOverrideRef.current && !keepAutoSwitch) || activeTrackRef.current === 'off')) {
       return;
     }
     if (activeTrackRef.current === trackId && trackId !== 'off') {
@@ -1155,6 +1227,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const pauseTrack = useCallback((toastMsg = null) => {
     hasUserInteractedRef.current = true;
+    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     if (activeTrackRef.current !== 'off') {
       const pos = getCurrentPosition(activeTrackRef.current);
@@ -1195,6 +1268,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const resumeTrack = useCallback((toastMsg = null) => {
     hasUserInteractedRef.current = true;
+    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
@@ -1225,6 +1299,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const seekTrack = useCallback((targetSeconds) => {
     hasUserInteractedRef.current = true;
+    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     const fallbackTrack = spotlightTrackRef.current || 'ambient';
     const currentId = activeTrackRef.current === 'off'
@@ -1436,7 +1511,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         if (ctx.state !== 'running') return;
 
         if (trackType === 'timed') {
-          const nowEpochMs = Date.now();
+          const nowEpochMs = getSyncedNowMs();
           const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
           const msIntoSecond = nowEpochMs % 1000;
           const expectedStep = currentSecond % 60;
@@ -1539,10 +1614,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   useEffect(() => {
     const keepAudioAlive = (e) => {
-      if (e && (e.type === 'click' || e.type === 'keydown') && !hasUserInteractedRef.current) {
+      if (e && (e.type === 'pointerdown' || e.type === 'click' || e.type === 'keydown') && !hasUserInteractedRef.current) {
         hasUserInteractedRef.current = true;
+        setHasAutoplayUnlocked(true);
         if (activeTrackRef.current === 'off') {
-          selectTrack(spotlightTrackRef.current || 'ambient', null, false, true);
+          selectTrackRef.current?.(spotlightTrackRef.current || 'ambient', null, false, true);
           return;
         }
       }
@@ -1585,6 +1661,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     document.addEventListener('visibilitychange', keepAudioAlive);
     window.addEventListener('focus', keepAudioAlive);
+    window.addEventListener('pointerdown', keepAudioAlive);
     window.addEventListener('click', keepAudioAlive);
     window.addEventListener('keydown', keepAudioAlive);
 
@@ -1592,10 +1669,11 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       clearInterval(watchdog);
       document.removeEventListener('visibilitychange', keepAudioAlive);
       window.removeEventListener('focus', keepAudioAlive);
+      window.removeEventListener('pointerdown', keepAudioAlive);
       window.removeEventListener('click', keepAudioAlive);
       window.removeEventListener('keydown', keepAudioAlive);
     };
-  }, [ensureAudioCtx, getCurrentPosition, selectTrack, updateMediaPositionState]);
+  }, [ensureAudioCtx, getCurrentPosition, updateMediaPositionState]);
 
   useEffect(() => {
     return () => {
@@ -1624,6 +1702,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   return {
     activeTrack,
     isAudioActuallyPlaying,
+    hasAutoplayUnlocked,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -1978,12 +2057,8 @@ function MainApp() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isKilled, setIsKilled] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date(getSyncedNowMs()));
   const [isConfettiActive, setIsConfettiActive] = useState(false);
-
-  if (isKilled) {
-    throw new Error('Manual Kill Switch triggered due to performance drop.');
-  }
 
   useEffect(() => {
     try {
@@ -2002,6 +2077,8 @@ function MainApp() {
   nowRef.current = now;
   const targetTimeModeRef = useRef(targetTimeMode);
   targetTimeModeRef.current = targetTimeMode;
+  const isDarkModeRef = useRef(isDarkMode);
+  isDarkModeRef.current = isDarkMode;
   const dismissedHolidayWindowRef = useRef(null);
   const canvasRef = useRef(null);
   const settingsMenuRef = useRef(null);
@@ -2043,24 +2120,22 @@ function MainApp() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
-  const currentCalendarDayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-
   const spotlightDefaultTrack = useMemo(() => {
-    const todayDate = new Date();
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
-      const d = getDynamicHolidayDateForYear(e, todayDate.getFullYear());
-      return todayDate.getMonth() === d.getMonth() && todayDate.getDate() === d.getDate();
+      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
+      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
     });
     if (todayEvent) return todayEvent.defaultTrack || 'ambient';
     const sorted = [...HOLIDAY_CATALOG].sort(
-      (a, b) => getNextTargetDate(a, todayDate, targetTimeMode) - getNextTargetDate(b, todayDate, targetTimeMode)
+      (a, b) => getNextTargetDate(a, now, targetTimeMode) - getNextTargetDate(b, now, targetTimeMode)
     );
     return sorted[0]?.defaultTrack || 'ambient';
-  }, [currentCalendarDayKey, targetTimeMode]);
+  }, [now, targetTimeMode]);
 
   const {
     activeTrack,
     isAudioActuallyPlaying,
+    hasAutoplayUnlocked,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -2073,6 +2148,15 @@ function MainApp() {
   const handleSelectTrack = useCallback((trackId, msg) => {
     selectTrack(trackId, msg, false, false);
     setOpenChimeMenuLocation(null);
+  }, [selectTrack]);
+
+  const handleActivateKillSwitch = useCallback(() => {
+    selectTrack('off', null, false, false);
+    setIsConfettiActive(false);
+    setIsSettingsOpen(false);
+    setOpenChimeMenuLocation(null);
+    setFullscreenEventId(null);
+    setIsKilled(true);
   }, [selectTrack]);
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
@@ -2141,7 +2225,11 @@ function MainApp() {
       .filter((item) => {
         const matchesCategory =
           activeCategory === 'all' ||
-          (activeCategory === 'winter' ? WINTER_EVENT_IDS.has(item.id) : item.category === activeCategory);
+          (activeCategory === 'winter'
+            ? WINTER_EVENT_IDS.has(item.id)
+            : activeCategory === 'canada'
+            ? CANADA_EVENT_IDS.has(item.id)
+            : item.category === activeCategory);
         const matchesSearch =
           !query ||
           item.title.toLowerCase().includes(query) ||
@@ -2155,8 +2243,10 @@ function MainApp() {
         if (sortOrder === 'earliest' && aIsToday !== bIsToday) {
           return aIsToday ? -1 : 1;
         }
-        const diffA = getNextTargetDate(a, now, targetTimeMode) - now;
-        const diffB = getNextTargetDate(b, now, targetTimeMode) - now;
+        const targetA = countdownMap[a.id]?.targetDate || getNextTargetDate(a, now, targetTimeMode);
+        const targetB = countdownMap[b.id]?.targetDate || getNextTargetDate(b, now, targetTimeMode);
+        const diffA = targetA - now;
+        const diffB = targetB - now;
         return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
       });
   }, [activeCategory, searchQuery, sortOrder, now, targetTimeMode, countdownMap]);
@@ -2165,7 +2255,11 @@ function MainApp() {
     const categoryEvents = activeCategory === 'all'
       ? HOLIDAY_CATALOG
       : HOLIDAY_CATALOG.filter(e =>
-          activeCategory === 'winter' ? WINTER_EVENT_IDS.has(e.id) : e.category === activeCategory
+          activeCategory === 'winter'
+            ? WINTER_EVENT_IDS.has(e.id)
+            : activeCategory === 'canada'
+            ? CANADA_EVENT_IDS.has(e.id)
+            : e.category === activeCategory
         );
 
     if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
@@ -2200,7 +2294,7 @@ function MainApp() {
     if (activeEvent && activeEvent.defaultTrack && activeTrack !== 'off') {
       const targetTrack = activeEvent.defaultTrack;
       if (activeTrack !== targetTrack) {
-        selectTrack(targetTrack, null, true, true);
+        selectTrack(targetTrack, null, true, Boolean(fullscreenEvent));
       }
     }
   }, [heroEvent?.id, fullscreenEvent?.id, activeTrack, selectTrack]);
@@ -2262,15 +2356,15 @@ function MainApp() {
     };
   }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId, handleCloseFullscreen]);
 
-  // Exact wall-clock second-boundary aligned tick loop
+  // Exact wall-clock second-boundary aligned tick loop (synced with time servers, local clock fallback offline)
   useEffect(() => {
     let timeoutId;
     let isCancelled = false;
 
-    const getSnappedNow = () => new Date(Math.floor(Date.now() / 1000) * 1000);
+    const getSnappedNow = () => new Date(Math.floor(getSyncedNowMs() / 1000) * 1000);
 
     const scheduleNextTick = () => {
-      const currentMs = Date.now();
+      const currentMs = getSyncedNowMs();
       const msUntilNextSecond = 1000 - (currentMs % 1000) + 15;
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
@@ -2279,23 +2373,52 @@ function MainApp() {
       }, msUntilNextSecond);
     };
 
+    const refreshTimeSync = () => {
+      syncWithTimeServers().then(() => {
+        if (isCancelled) return;
+        setNow(getSnappedNow());
+        clearTimeout(timeoutId);
+        scheduleNextTick();
+      });
+    };
+
     setNow(getSnappedNow());
     scheduleNextTick();
+    refreshTimeSync();
+
+    const resyncIntervalId = setInterval(refreshTimeSync, 5 * 60 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
         setNow(getSnappedNow());
         clearTimeout(timeoutId);
         scheduleNextTick();
+        refreshTimeSync();
       }
     };
 
+    const handleOnline = () => {
+      refreshTimeSync();
+    };
+
+    const handleOffline = () => {
+      serverClockOffsetMs = 0;
+      setNow(getSnappedNow());
+      clearTimeout(timeoutId);
+      scheduleNextTick();
+    };
+
     document.addEventListener('visibilitychange', handleVisibilitySync);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
       isCancelled = true;
       clearTimeout(timeoutId);
+      clearInterval(resyncIntervalId);
       document.removeEventListener('visibilitychange', handleVisibilitySync);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
@@ -2503,6 +2626,35 @@ function MainApp() {
       ctx.restore();
     };
 
+    const drawSnowflake = (x, y, size, rot, fill) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = fill;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.5, size * 0.14);
+
+      const armLen = size;
+      const branchLen = size * 0.42;
+      const branchPos = size * 0.56;
+
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 3) * i);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -armLen);
+        ctx.moveTo(0, -branchPos);
+        ctx.lineTo(-branchLen * 0.65, -branchPos - branchLen * 0.65);
+        ctx.moveTo(0, -branchPos);
+        ctx.lineTo(branchLen * 0.65, -branchPos - branchLen * 0.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
     const spawnBurst = (clientX, clientY) => {
       for (let i = 0; i < 20; i++) {
         if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
@@ -2518,7 +2670,7 @@ function MainApp() {
           radius: Math.random() * 4 + 2,
           life: 1,
           decay: Math.random() * 0.015 + 0.008,
-          color: effectiveFxMode === 'stars' ? '#f59e0b' : (isDarkMode ? '#38bdf8' : '#1e293b')
+          color: effectiveFxMode === 'stars' ? '#f59e0b' : (isDarkModeRef.current ? '#38bdf8' : '#1e293b')
         });
       }
     };
@@ -2580,7 +2732,7 @@ function MainApp() {
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (Date.now() < confettiEndTimeRef.current) {
+      if (getSyncedNowMs() < confettiEndTimeRef.current) {
         confettiParticles.forEach((c) => {
           c.y += c.speedY;
           c.oscillation += c.oscSpeed;
@@ -2757,7 +2909,7 @@ function MainApp() {
               p.x = Math.random() * canvas.width;
             }
             drawPoppy(p.x, p.y, 5.5 + p.radius, p.rotation, p.colorIndex === 2 ? '#e11d48' : '#ef4444');
-          } else {
+          } else if (isStars) {
             p.y += p.speedY + p.vy;
             p.x += p.speedX + p.vx;
 
@@ -2770,10 +2922,21 @@ function MainApp() {
 
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fillStyle = isStars
-              ? 'rgba(245, 158, 11, 0.75)'
-              : (isDarkMode ? 'rgba(255, 255, 255, 0.8)' : 'rgba(30, 41, 59, 0.75)');
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.75)';
             ctx.fill();
+          } else {
+            p.y += p.speedY + p.vy;
+            p.x += p.speedX + p.vx;
+
+            if (p.y > canvas.height + 24) {
+              p.y = -24;
+              p.x = Math.random() * canvas.width;
+            }
+            if (p.x > canvas.width + 24) p.x = -24;
+            if (p.x < -24) p.x = canvas.width + 24;
+
+            const flakeFill = isDarkModeRef.current ? 'rgba(255, 255, 255, 0.88)' : 'rgba(30, 41, 59, 0.78)';
+            drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, flakeFill);
           }
         });
 
@@ -2815,7 +2978,7 @@ function MainApp() {
       window.removeEventListener('touchcancel', handleTouchEnd);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [effectiveFxMode, isDarkMode]);
+  }, [effectiveFxMode]);
 
   const handleOpenFullscreen = useCallback((item) => {
     if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
@@ -2843,6 +3006,10 @@ function MainApp() {
   const handleBlockClipboard = useCallback((e) => {
     e.preventDefault();
   }, []);
+
+  if (isKilled) {
+    throw new Error('Dashboard manually halted via Kill Switch');
+  }
 
   return (
     <div className={`min-h-screen transition-colors duration-500 font-sans relative overflow-x-hidden ${
@@ -3303,7 +3470,7 @@ function MainApp() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setIsKilled(true)}
+                        onClick={handleActivateKillSwitch}
                         className="px-3 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-md transition flex items-center space-x-1.5 shrink-0"
                       >
                         <IconPower className="w-3.5 h-3.5" />
@@ -3513,7 +3680,8 @@ function MainApp() {
               { id: 'all', label: 'All Events' },
               { id: 'global', label: 'Global' },
               { id: 'seasonal', label: 'Seasonal' },
-              { id: 'winter', label: 'Winter' }
+              { id: 'winter', label: 'Winter' },
+              { id: 'canada', label: 'Canada' }
             ].map((cat) => (
               <button
                 key={cat.id}
