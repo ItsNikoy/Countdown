@@ -788,7 +788,11 @@ const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
 const TIME_SERVER_ENDPOINTS = [
   {
     url: 'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
-    parse: (data) => (data?.dateTime ? Date.parse(`${data.dateTime}Z`) : NaN)
+    parse: (data) => {
+      if (!data?.dateTime) return NaN;
+      const cleanIso = String(data.dateTime).replace(/Z$/i, '') + 'Z';
+      return Date.parse(cleanIso);
+    }
   },
   {
     url: 'https://time.now/developer/api/timezone/Etc/UTC',
@@ -2399,15 +2403,28 @@ function MainApp() {
     let timeoutId;
     let reconnectTimers = [];
     let isCancelled = false;
+    let lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
 
-    const getSnappedNow = () => new Date(Math.floor(getSyncedNowMs() / 1000) * 1000);
+    const getTickDate = (isBoundaryTick = false) => {
+      const syncedMs = getSyncedNowMs();
+      let targetSec = isBoundaryTick
+        ? Math.round(syncedMs / 1000)
+        : Math.floor(syncedMs / 1000);
+
+      if (targetSec < lastEmittedSec && lastEmittedSec - targetSec <= 2) {
+        targetSec = lastEmittedSec;
+      }
+      lastEmittedSec = targetSec;
+      return new Date(targetSec * 1000);
+    };
 
     const scheduleNextTick = () => {
       const currentMs = getSyncedNowMs();
-      const msUntilNextSecond = 1000 - (currentMs % 1000) + 15;
+      const remainder = ((currentMs % 1000) + 1000) % 1000;
+      const msUntilNextSecond = Math.max(20, 1000 - remainder + 5);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        setNow(getSnappedNow());
+        setNow(getTickDate(true));
         scheduleNextTick();
       }, msUntilNextSecond);
     };
@@ -2416,7 +2433,12 @@ function MainApp() {
       return syncWithTimeServers().then((ok) => {
         if (isCancelled) return false;
         if (ok) {
-          setNow(getSnappedNow());
+          const syncedMs = getSyncedNowMs();
+          const newSec = Math.floor(syncedMs / 1000);
+          if (Math.abs(newSec - lastEmittedSec) >= 2) {
+            lastEmittedSec = newSec;
+            setNow(new Date(newSec * 1000));
+          }
           clearTimeout(timeoutId);
           scheduleNextTick();
         }
@@ -2424,7 +2446,7 @@ function MainApp() {
       });
     };
 
-    setNow(getSnappedNow());
+    setNow(getTickDate(false));
     scheduleNextTick();
     refreshTimeSync();
 
@@ -2432,7 +2454,8 @@ function MainApp() {
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
-        setNow(getSnappedNow());
+        lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
+        setNow(getTickDate(false));
         clearTimeout(timeoutId);
         scheduleNextTick();
         refreshTimeSync();
@@ -2457,7 +2480,8 @@ function MainApp() {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
       serverClockOffsetMs = 0;
-      setNow(getSnappedNow());
+      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
+      setNow(getTickDate(false));
       clearTimeout(timeoutId);
       scheduleNextTick();
     };
