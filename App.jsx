@@ -1216,9 +1216,20 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (trackId === 'off') {
       setIsAudioActuallyPlaying(false);
     } else {
-      setIsAudioActuallyPlaying(true);
-      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-        audioCtxRef.current.resume().catch(() => {});
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state === 'running') {
+        setHasAutoplayUnlocked(true);
+        setIsAudioActuallyPlaying(true);
+      } else {
+        setIsAudioActuallyPlaying(false);
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().then(() => {
+            if (activeTrackRef.current !== 'off' && audioCtxRef.current?.state === 'running') {
+              setHasAutoplayUnlocked(true);
+              setIsAudioActuallyPlaying(true);
+            }
+          }).catch(() => {});
+        }
       }
     }
     setActiveTrack(trackId);
@@ -1227,7 +1238,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const pauseTrack = useCallback((toastMsg = null) => {
     hasUserInteractedRef.current = true;
-    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     if (activeTrackRef.current !== 'off') {
       const pos = getCurrentPosition(activeTrackRef.current);
@@ -1268,12 +1278,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const resumeTrack = useCallback((toastMsg = null) => {
     hasUserInteractedRef.current = true;
-    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
     syncMediaMetadata(target, false);
-    setIsAudioActuallyPlaying(true);
+    if (audioCtxRef.current?.state === 'running') {
+      setHasAutoplayUnlocked(true);
+      setIsAudioActuallyPlaying(true);
+    }
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
   }, [onNotify, syncMediaMetadata]);
@@ -1299,7 +1311,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const seekTrack = useCallback((targetSeconds) => {
     hasUserInteractedRef.current = true;
-    setHasAutoplayUnlocked(true);
     manualTrackOverrideRef.current = true;
     const fallbackTrack = spotlightTrackRef.current || 'ambient';
     const currentId = activeTrackRef.current === 'off'
@@ -1497,6 +1508,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
     const beginScheduling = () => {
       if (activeTrackRef.current !== trackType || loopIdRef.current !== currentLoopId) return;
+      if (ctx.state !== 'running') {
+        setIsAudioActuallyPlaying(false);
+        return;
+      }
       setIsAudioActuallyPlaying(true);
 
       const startCtxTime = ctx.currentTime + 0.05;
@@ -1592,9 +1607,15 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     };
 
     if (ctx.state === 'suspended') {
-      ctx.resume().then(beginScheduling).catch(() => {});
-    } else {
+      ctx.resume().then(beginScheduling).catch(() => {
+        if (activeTrackRef.current === trackType) {
+          setIsAudioActuallyPlaying(false);
+        }
+      });
+    } else if (ctx.state === 'running') {
       beginScheduling();
+    } else {
+      setIsAudioActuallyPlaying(false);
     }
   }, [ensureAudioCtx, scheduleVoice, stopAudioLoop, updateMediaPositionState]);
 
@@ -1614,7 +1635,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   useEffect(() => {
     const keepAudioAlive = (e) => {
-      if (e && (e.type === 'pointerdown' || e.type === 'click' || e.type === 'keydown') && !hasUserInteractedRef.current) {
+      if (e && (e.type === 'pointerdown' || e.type === 'click') && !hasUserInteractedRef.current) {
         hasUserInteractedRef.current = true;
         setHasAutoplayUnlocked(true);
         if (activeTrackRef.current === 'off') {
@@ -1625,8 +1646,9 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       if (activeTrackRef.current !== 'off' && hasUserInteractedRef.current) {
         const ctx = ensureAudioCtx();
         if (ctx && ctx.state !== 'running') {
+          setIsAudioActuallyPlaying(false);
           ctx.resume().then(() => {
-            if (activeTrackRef.current !== 'off') {
+            if (activeTrackRef.current !== 'off' && audioCtxRef.current?.state === 'running') {
               setIsAudioActuallyPlaying(true);
               if (!chimeTimerRef.current) startLookaheadAudioLoopRef.current?.(activeTrackRef.current);
             }
@@ -1642,7 +1664,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       if (activeTrackRef.current !== 'off') {
         const ctx = audioCtxRef.current;
         if (ctx && ctx.state !== 'running') {
-          ctx.resume().catch(() => {});
+          setIsAudioActuallyPlaying(false);
+          if (hasUserInteractedRef.current) {
+            ctx.resume().catch(() => {});
+          }
         } else if (ctx?.state === 'running') {
           setIsAudioActuallyPlaying(true);
           if (!chimeTimerRef.current) {
@@ -2079,6 +2104,7 @@ function MainApp() {
   targetTimeModeRef.current = targetTimeMode;
   const isDarkModeRef = useRef(isDarkMode);
   isDarkModeRef.current = isDarkMode;
+  const effectiveFxModeRef = useRef('snow');
   const dismissedHolidayWindowRef = useRef(null);
   const canvasRef = useRef(null);
   const settingsMenuRef = useRef(null);
@@ -2156,6 +2182,9 @@ function MainApp() {
     setIsSettingsOpen(false);
     setOpenChimeMenuLocation(null);
     setFullscreenEventId(null);
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
     setIsKilled(true);
   }, [selectTrack]);
 
@@ -2288,6 +2317,7 @@ function MainApp() {
     const activeHoliday = fullscreenEvent || heroEvent;
     return activeHoliday?.defaultFx || 'snow';
   }, [fxMode, fullscreenEvent, heroEvent]);
+  effectiveFxModeRef.current = effectiveFxMode;
 
   useEffect(() => {
     const activeEvent = fullscreenEvent || heroEvent;
@@ -2449,7 +2479,12 @@ function MainApp() {
     const extraBurstParticles = [];
     const burstSparks = [];
     const MAX_BURST_PARTICLES = 160;
-    const confettiColors = ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8', '#a855f7', '#fbbf24'];
+    const confettiColors = ['#f59e0b', '#f43f5e', '#22c55e', '#10b981', '#3b82f6', '#38bdf8', '#a855f7', '#fbbf24'];
+
+    let activeDrawMode = effectiveFxModeRef.current;
+    let prevDrawMode = null;
+    let modeAlpha = activeDrawMode === 'off' ? 0 : 1;
+    let prevModeAlpha = 0;
 
     const initWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const initHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
@@ -2597,7 +2632,7 @@ function MainApp() {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
-      ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
+      ctx.globalAlpha *= Math.max(0.08, Math.min(1, alpha));
       const r = size * 0.52;
       for (let i = 0; i < 4; i++) {
         ctx.save();
@@ -2670,7 +2705,7 @@ function MainApp() {
           radius: Math.random() * 4 + 2,
           life: 1,
           decay: Math.random() * 0.015 + 0.008,
-          color: effectiveFxMode === 'stars' ? '#f59e0b' : (isDarkModeRef.current ? '#38bdf8' : '#1e293b')
+          color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
         });
       }
     };
@@ -2759,13 +2794,106 @@ function MainApp() {
         }
       }
 
-      if (effectiveFxMode !== 'off') {
-        const mode = effectiveFxMode;
-        const isStars = mode === 'stars';
+      const targetMode = effectiveFxModeRef.current;
+      if (targetMode !== activeDrawMode) {
+        if (targetMode === 'off') {
+          if (activeDrawMode !== 'off' && modeAlpha > 0.01) {
+            prevDrawMode = activeDrawMode;
+            prevModeAlpha = modeAlpha;
+          }
+          activeDrawMode = 'off';
+          modeAlpha = 0;
+        } else {
+          if (activeDrawMode !== 'off' && modeAlpha > 0.01) {
+            prevDrawMode = activeDrawMode;
+            prevModeAlpha = modeAlpha;
+          }
+          activeDrawMode = targetMode;
+          modeAlpha = 0;
+        }
+      }
+
+      const fadeStep = 0.045;
+      if (activeDrawMode !== 'off' && modeAlpha < 1) {
+        modeAlpha = Math.min(1, modeAlpha + fadeStep);
+      }
+      if (prevDrawMode && prevModeAlpha > 0) {
+        prevModeAlpha = Math.max(0, prevModeAlpha - fadeStep);
+        if (prevModeAlpha <= 0) {
+          prevDrawMode = null;
+        }
+      }
+
+      const drawParticleForMode = (mode, p, idx, t, alpha) => {
+        if (!mode || mode === 'off' || alpha <= 0.005) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        if (mode === 'hearts') {
+          const pulse = 1 + Math.sin(p.phase * 1.4) * 0.14;
+          const heartColors = ['#fb7185', '#f472b6', '#fda4af'];
+          drawHeart(p.x, p.y, 9 + p.radius, pulse, pulse, heartColors[p.colorIndex]);
+        } else if (mode === 'leaves') {
+          const leafColors = ['#f59e0b', '#e11d48', '#ea580c'];
+          drawLeaf(p.x, p.y, 6 + p.radius * 1.2, p.rotation, leafColors[p.colorIndex]);
+        } else if (mode === 'fireworks') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+        } else if (mode === 'embers') {
+          const flicker = 0.78 + Math.sin(p.phase * 2.2) * 0.22;
+          const r = (9 + p.radius * 2) * flicker;
+          const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r);
+          grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+          grad.addColorStop(0.45, 'rgba(251, 146, 60, 0.65)');
+          grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+        } else if (mode === 'petals') {
+          const petalColors = ['#fbcfe8', '#fdf2f8', '#f9a8d4'];
+          drawPetal(p.x, p.y, 5.5 + p.radius, p.rotation, Math.cos(p.flip), petalColors[p.colorIndex]);
+        } else if (mode === 'spooky') {
+          if (idx % 2 === 0) {
+            drawBat(p.x, p.y, p.phase * 3.2, idx % 4 === 0 ? '#c084fc' : '#fb923c');
+          } else {
+            const wispR = 14 + p.radius * 3;
+            const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, wispR);
+            grad.addColorStop(0, idx % 3 === 0 ? 'rgba(168, 85, 247, 0.45)' : 'rgba(249, 115, 22, 0.35)');
+            grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, wispR, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+          }
+        } else if (mode === 'shamrocks') {
+          const twinkle = Math.abs(Math.sin(p.phase));
+          const shamrockColors = ['#34d399', '#10b981', '#fbbf24'];
+          drawShamrockSparkle(p.x, p.y, 7 + p.radius * 1.4, p.rotation, twinkle, shamrockColors[p.colorIndex]);
+        } else if (mode === 'poppies') {
+          drawPoppy(p.x, p.y, 5.5 + p.radius, p.rotation, p.colorIndex === 2 ? '#e11d48' : '#ef4444');
+        } else if (mode === 'stars') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.75)';
+          ctx.fill();
+        } else {
+          const flakeFill = isDarkModeRef.current ? 'rgba(255, 255, 255, 0.88)' : 'rgba(30, 41, 59, 0.78)';
+          drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, flakeFill);
+        }
+
+        ctx.restore();
+      };
+
+      if ((activeDrawMode !== 'off' && modeAlpha > 0) || (prevDrawMode && prevModeAlpha > 0)) {
+        const motionMode = activeDrawMode !== 'off' ? activeDrawMode : prevDrawMode;
         const mouse = mouseRef.current;
         const t = performance.now() * 0.002;
 
-        if (mode === 'fireworks') {
+        if (activeDrawMode === 'fireworks' || prevDrawMode === 'fireworks' || burstSparks.length > 0) {
+          const sparkFade = activeDrawMode === 'fireworks' ? modeAlpha : prevDrawMode === 'fireworks' ? prevModeAlpha : 1;
           for (let i = burstSparks.length - 1; i >= 0; i--) {
             const sp = burstSparks[i];
             sp.x += sp.vx;
@@ -2778,7 +2906,7 @@ function MainApp() {
               continue;
             }
             ctx.save();
-            ctx.globalAlpha = Math.max(0, sp.alpha);
+            ctx.globalAlpha = Math.max(0, sp.alpha * sparkFade);
             ctx.beginPath();
             ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
             ctx.fillStyle = sp.color;
@@ -2799,7 +2927,7 @@ function MainApp() {
           if (dist < mouse.radius) {
             const force = (mouse.radius - dist) / mouse.radius;
             const angle = Math.atan2(dy, dx);
-            if (mode === 'spooky') {
+            if (motionMode === 'spooky') {
               p.vx -= Math.cos(angle) * force * 0.9;
               p.vy -= Math.sin(angle) * force * 0.9;
             } else if (mouse.isDown) {
@@ -2814,150 +2942,111 @@ function MainApp() {
           p.vx *= 0.95;
           p.vy *= 0.95;
 
-          if (mode === 'hearts') {
+          if (motionMode === 'hearts') {
             p.y += -0.7 + p.vy;
             p.x += Math.sin(t + p.swayOffset) * 0.65 + p.vx;
             if (p.y < -20) {
               p.y = canvas.height + 20;
               p.x = Math.random() * canvas.width;
             }
-            const pulse = 1 + Math.sin(p.phase * 1.4) * 0.14;
-            const heartColors = ['#fb7185', '#f472b6', '#fda4af'];
-            drawHeart(p.x, p.y, 9 + p.radius, pulse, pulse, heartColors[p.colorIndex]);
-          } else if (mode === 'leaves') {
+          } else if (motionMode === 'leaves') {
             p.y += Math.max(0.65, p.speedY * 1.2) + p.vy;
             p.x += Math.sin(t * 1.3 + p.swayOffset) * 1.45 + p.speedX + p.vx;
             if (p.y > canvas.height + 24) {
               p.y = -24;
               p.x = Math.random() * canvas.width;
             }
-            const leafColors = ['#f59e0b', '#e11d48', '#ea580c'];
-            drawLeaf(p.x, p.y, 6 + p.radius * 1.2, p.rotation, leafColors[p.colorIndex]);
-          } else if (mode === 'fireworks') {
+          } else if (motionMode === 'fireworks') {
             p.y += -(Math.abs(p.speedY) * 1.6 + 1.2) + p.vy;
             p.x += p.speedX + p.vx;
             if (p.y < canvas.height * 0.25 + (idx % 4) * canvas.height * 0.12) {
-              spawnFireworkBurst(p.x, p.y);
+              if (activeDrawMode === 'fireworks') {
+                spawnFireworkBurst(p.x, p.y);
+              }
               p.y = canvas.height + 16;
               p.x = Math.random() * canvas.width;
             }
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
-            ctx.fillStyle = '#fbbf24';
-            ctx.fill();
-          } else if (mode === 'embers') {
+          } else if (motionMode === 'embers') {
             p.y += -0.55 + p.vy;
             p.x += Math.sin(t * 0.9 + p.swayOffset) * 0.55 + p.vx;
             if (p.y < -24) {
               p.y = canvas.height + 24;
               p.x = Math.random() * canvas.width;
             }
-            const flicker = 0.78 + Math.sin(p.phase * 2.2) * 0.22;
-            const r = (9 + p.radius * 2) * flicker;
-            const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r);
-            grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-            grad.addColorStop(0.45, 'rgba(251, 146, 60, 0.65)');
-            grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-            ctx.fillStyle = grad;
-            ctx.fill();
-          } else if (mode === 'petals') {
+          } else if (motionMode === 'petals') {
             p.y += Math.max(0.65, p.speedY * 1.05) + p.vy;
             p.x += 0.45 + Math.sin(t + p.swayOffset) * 0.7 + p.vx;
             if (p.y > canvas.height + 20) {
               p.y = -20;
               p.x = Math.random() * canvas.width;
             }
-            const petalColors = ['#fbcfe8', '#fdf2f8', '#f9a8d4'];
-            drawPetal(p.x, p.y, 5.5 + p.radius, p.rotation, Math.cos(p.flip), petalColors[p.colorIndex]);
-          } else if (mode === 'spooky') {
+          } else if (motionMode === 'spooky') {
             p.y += Math.sin(t + p.swayOffset) * 0.45 + p.vy;
             p.x += (p.speedX >= 0 ? 0.65 : -0.65) + p.vx;
             if (p.x > canvas.width + 24) p.x = -24;
             if (p.x < -24) p.x = canvas.width + 24;
             if (p.y > canvas.height + 24) p.y = -24;
             if (p.y < -24) p.y = canvas.height + 24;
-
-            if (idx % 2 === 0) {
-              drawBat(p.x, p.y, p.phase * 3.2, idx % 4 === 0 ? '#c084fc' : '#fb923c');
-            } else {
-              const wispR = 14 + p.radius * 3;
-              const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, wispR);
-              grad.addColorStop(0, idx % 3 === 0 ? 'rgba(168, 85, 247, 0.45)' : 'rgba(249, 115, 22, 0.35)');
-              grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, wispR, 0, Math.PI * 2);
-              ctx.fillStyle = grad;
-              ctx.fill();
-            }
-          } else if (mode === 'shamrocks') {
+          } else if (motionMode === 'shamrocks') {
             p.y += p.speedY * 0.75 + p.vy;
             p.x += Math.sin(t + p.swayOffset) * 0.5 + p.vx;
             if (p.y > canvas.height + 20) {
               p.y = -20;
               p.x = Math.random() * canvas.width;
             }
-            const twinkle = Math.abs(Math.sin(p.phase));
-            const shamrockColors = ['#34d399', '#10b981', '#fbbf24'];
-            drawShamrockSparkle(p.x, p.y, 7 + p.radius * 1.4, p.rotation, twinkle, shamrockColors[p.colorIndex]);
-          } else if (mode === 'poppies') {
-            p.y += 0.52 + p.vy * 0.4;
+          } else if (motionMode === 'poppies') {
+            p.y += (0.35 + p.speedY * 0.45) + p.vy * 0.4;
             p.x += Math.sin(t * 0.7 + p.swayOffset) * 0.45 + p.vx * 0.4;
             if (p.y > canvas.height + 20) {
               p.y = -20;
               p.x = Math.random() * canvas.width;
             }
-            drawPoppy(p.x, p.y, 5.5 + p.radius, p.rotation, p.colorIndex === 2 ? '#e11d48' : '#ef4444');
-          } else if (isStars) {
+          } else if (motionMode === 'stars') {
             p.y += p.speedY + p.vy;
             p.x += p.speedX + p.vx;
-
             if (p.y > canvas.height + 10) {
               p.y = -10;
               p.x = Math.random() * canvas.width;
             }
             if (p.x > canvas.width + 10) p.x = -10;
             if (p.x < -10) p.x = canvas.width + 10;
-
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(245, 158, 11, 0.75)';
-            ctx.fill();
           } else {
             p.y += p.speedY + p.vy;
             p.x += p.speedX + p.vx;
-
             if (p.y > canvas.height + 24) {
               p.y = -24;
               p.x = Math.random() * canvas.width;
             }
             if (p.x > canvas.width + 24) p.x = -24;
             if (p.x < -24) p.x = canvas.width + 24;
+          }
 
-            const flakeFill = isDarkModeRef.current ? 'rgba(255, 255, 255, 0.88)' : 'rgba(30, 41, 59, 0.78)';
-            drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, flakeFill);
+          if (prevDrawMode && prevModeAlpha > 0) {
+            drawParticleForMode(prevDrawMode, p, idx, t, prevModeAlpha);
+          }
+          if (activeDrawMode !== 'off' && modeAlpha > 0) {
+            drawParticleForMode(activeDrawMode, p, idx, t, modeAlpha);
           }
         });
+      }
 
-        for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
-          const bp = extraBurstParticles[i];
-          bp.x += bp.vx;
-          bp.y += bp.vy;
-          bp.life -= bp.decay;
+      for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
+        const bp = extraBurstParticles[i];
+        bp.x += bp.vx;
+        bp.y += bp.vy;
+        bp.life -= bp.decay;
 
-          if (bp.life <= 0) {
-            extraBurstParticles.splice(i, 1);
-            continue;
-          }
-
-          ctx.beginPath();
-          ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
-          ctx.fillStyle = bp.color;
-          ctx.globalAlpha = bp.life;
-          ctx.fill();
-          ctx.globalAlpha = 1.0;
+        if (bp.life <= 0) {
+          extraBurstParticles.splice(i, 1);
+          continue;
         }
+
+        ctx.beginPath();
+        ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
+        ctx.fillStyle = bp.color;
+        ctx.globalAlpha = bp.life;
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
       }
 
       animationFrameId = requestAnimationFrame(render);
@@ -2978,7 +3067,7 @@ function MainApp() {
       window.removeEventListener('touchcancel', handleTouchEnd);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [effectiveFxMode]);
+  }, []);
 
   const handleOpenFullscreen = useCallback((item) => {
     if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
