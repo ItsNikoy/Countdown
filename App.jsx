@@ -806,31 +806,39 @@ const syncWithTimeServers = async () => {
 
   try {
     for (const endpoint of TIME_SERVER_ENDPOINTS) {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
-      try {
-        const t0 = Date.now();
-        const res = await fetch(endpoint.url, {
-          cache: 'no-store',
-          signal: controller ? controller.signal : undefined
-        });
-        if (timeoutId) clearTimeout(timeoutId);
-        if (!res.ok) continue;
-        const data = await res.json();
-        const t1 = Date.now();
-        const serverUtcMs = endpoint.parse(data);
-        if (Number.isFinite(serverUtcMs) && serverUtcMs > 0) {
-          const rtt = Math.max(0, t1 - t0);
-          const estimatedLocalAtResponse = t0 + rtt / 2;
-          serverClockOffsetMs = Math.round(serverUtcMs - estimatedLocalAtResponse);
-          return true;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+        try {
+          const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const wallStart = Date.now();
+          const res = await fetch(endpoint.url, {
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+          });
+          if (timeoutId) clearTimeout(timeoutId);
+          if (!res.ok) break;
+          const data = await res.json();
+          const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const wallEnd = Date.now();
+          const serverUtcMs = endpoint.parse(data);
+          if (Number.isFinite(serverUtcMs) && serverUtcMs > 0) {
+            const rtt = Math.max(0, t1 - t0);
+            if (rtt > 800 && attempt === 0) {
+              continue;
+            }
+            const estimatedLocalAtResponse = wallStart + (wallEnd - wallStart) / 2;
+            serverClockOffsetMs = Math.round(serverUtcMs - estimatedLocalAtResponse);
+            return true;
+          }
+          break;
+        } catch (e) {
+          if (timeoutId) clearTimeout(timeoutId);
+          break;
         }
-      } catch (e) {
-        if (timeoutId) clearTimeout(timeoutId);
       }
     }
 
-    serverClockOffsetMs = 0;
     return false;
   } finally {
     isTimeSyncInFlight = false;
@@ -2389,6 +2397,7 @@ function MainApp() {
   // Exact wall-clock second-boundary aligned tick loop (synced with time servers, local clock fallback offline)
   useEffect(() => {
     let timeoutId;
+    let reconnectTimers = [];
     let isCancelled = false;
 
     const getSnappedNow = () => new Date(Math.floor(getSyncedNowMs() / 1000) * 1000);
@@ -2404,11 +2413,14 @@ function MainApp() {
     };
 
     const refreshTimeSync = () => {
-      syncWithTimeServers().then(() => {
-        if (isCancelled) return;
-        setNow(getSnappedNow());
-        clearTimeout(timeoutId);
-        scheduleNextTick();
+      return syncWithTimeServers().then((ok) => {
+        if (isCancelled) return false;
+        if (ok) {
+          setNow(getSnappedNow());
+          clearTimeout(timeoutId);
+          scheduleNextTick();
+        }
+        return ok;
       });
     };
 
@@ -2428,10 +2440,22 @@ function MainApp() {
     };
 
     const handleOnline = () => {
-      refreshTimeSync();
+      reconnectTimers.forEach((id) => clearTimeout(id));
+      reconnectTimers = [];
+      refreshTimeSync().then((ok) => {
+        if (ok || isCancelled) return;
+        [1000, 2500, 5000].forEach((delay) => {
+          const id = setTimeout(() => {
+            if (!isCancelled) refreshTimeSync();
+          }, delay);
+          reconnectTimers.push(id);
+        });
+      });
     };
 
     const handleOffline = () => {
+      reconnectTimers.forEach((id) => clearTimeout(id));
+      reconnectTimers = [];
       serverClockOffsetMs = 0;
       setNow(getSnappedNow());
       clearTimeout(timeoutId);
@@ -2445,6 +2469,7 @@ function MainApp() {
     return () => {
       isCancelled = true;
       clearTimeout(timeoutId);
+      reconnectTimers.forEach((id) => clearTimeout(id));
       clearInterval(resyncIntervalId);
       document.removeEventListener('visibilitychange', handleVisibilitySync);
       window.removeEventListener('online', handleOnline);
