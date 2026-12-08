@@ -183,6 +183,12 @@ const IconSettings = ({ className = "w-4 h-4" }) => (
   </svg>
 );
 
+const IconShare = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+  </svg>
+);
+
 const ICON_COMPONENTS = {
   Bell: IconBell,
   TreePine: IconTree,
@@ -782,6 +788,7 @@ const computeCountdown = (eventObj, now, targetTimeMode) => {
 
 let serverClockOffsetMs = 0;
 let isTimeSyncInFlight = false;
+let timeSyncGeneration = 0;
 
 const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
 
@@ -802,15 +809,20 @@ const TIME_SERVER_ENDPOINTS = [
 
 const syncWithTimeServers = async () => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    timeSyncGeneration += 1;
     serverClockOffsetMs = 0;
     return false;
   }
   if (isTimeSyncInFlight) return false;
   isTimeSyncInFlight = true;
+  const requestGen = ++timeSyncGeneration;
 
   try {
     for (const endpoint of TIME_SERVER_ENDPOINTS) {
       for (let attempt = 0; attempt < 2; attempt++) {
+        if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          return false;
+        }
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
         try {
@@ -821,6 +833,9 @@ const syncWithTimeServers = async () => {
             signal: controller ? controller.signal : undefined
           });
           if (timeoutId) clearTimeout(timeoutId);
+          if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+            return false;
+          }
           if (!res.ok) break;
           const data = await res.json();
           const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -830,6 +845,9 @@ const syncWithTimeServers = async () => {
             const rtt = Math.max(0, t1 - t0);
             if (rtt > 800 && attempt === 0) {
               continue;
+            }
+            if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+              return false;
             }
             const estimatedLocalAtResponse = wallStart + (wallEnd - wallStart) / 2;
             serverClockOffsetMs = Math.round(serverUtcMs - estimatedLocalAtResponse);
@@ -928,8 +946,8 @@ const getSilentWavUrl = () => {
   if (cachedCarrierWavUrl) return cachedCarrierWavUrl;
   if (typeof Blob === 'undefined' || typeof URL === 'undefined') return '';
   try {
-    const sampleRate = 8000;
-    const numSamples = sampleRate * 60;
+    const sampleRate = 48000;
+    const numSamples = sampleRate * 10;
     const buffer = new ArrayBuffer(44 + numSamples);
     const view = new DataView(buffer);
     const writeString = (offset, str) => {
@@ -975,63 +993,72 @@ const getPngArtworkUrl = () => {
     c.height = 512;
     const ctx = c.getContext('2d');
     if (ctx) {
+      // Dark background so OS media players don't crop into the squircle
       ctx.fillStyle = '#020617';
       ctx.fillRect(0, 0, 512, 512);
 
-      const pad = 76;
-      const size = 512 - pad * 2;
-      const radius = 96;
-
+      // Zoomed-out super-rounded squircle matching the reference icon
+      const pad = 64;
+      const boxSize = 512 - pad * 2;
+      const radius = 152;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(pad + radius, pad);
-      ctx.lineTo(pad + size - radius, pad);
-      ctx.quadraticCurveTo(pad + size, pad, pad + size, pad + radius);
-      ctx.lineTo(pad + size, pad + size - radius);
-      ctx.quadraticCurveTo(pad + size, pad + size, pad + size - radius, pad + size);
-      ctx.lineTo(pad + radius, pad + size);
-      ctx.quadraticCurveTo(pad, pad + size, pad, pad + size - radius);
-      ctx.lineTo(pad, pad + radius);
-      ctx.quadraticCurveTo(pad, pad, pad + radius, pad);
-      ctx.closePath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(pad, pad, boxSize, boxSize, radius);
+      } else {
+        ctx.moveTo(pad + radius, pad);
+        ctx.arcTo(pad + boxSize, pad, pad + boxSize, pad + boxSize, radius);
+        ctx.arcTo(pad + boxSize, pad + boxSize, pad, pad + boxSize, radius);
+        ctx.arcTo(pad, pad + boxSize, pad, pad, radius);
+        ctx.arcTo(pad, pad, pad + boxSize, pad, radius);
+        ctx.closePath();
+      }
+      ctx.clip();
 
-      const logoGrad = ctx.createLinearGradient(pad, pad + size, pad + size, pad);
+      const logoGrad = ctx.createLinearGradient(pad, pad + boxSize, pad + boxSize, pad);
       logoGrad.addColorStop(0, '#f59e0b');
       logoGrad.addColorStop(0.5, '#f43f5e');
       logoGrad.addColorStop(1, '#10b981');
       ctx.fillStyle = logoGrad;
-      ctx.fill();
-      ctx.restore();
+      ctx.fillRect(pad, pad, boxSize, boxSize);
 
-      ctx.save();
+      // Zoomed-out IconSparkles vector path centered inside the squircle
+      const iconScale = 190 / 24;
       ctx.translate(256, 256);
-      ctx.scale(9.5, 9.5);
+      ctx.scale(iconScale, iconScale);
       ctx.translate(-12, -12);
 
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      ctx.beginPath();
-      ctx.moveTo(13, 3);
-      ctx.quadraticCurveTo(13.8, 11.2, 21, 12);
-      ctx.quadraticCurveTo(13.8, 12.8, 13, 21);
-      ctx.quadraticCurveTo(12.2, 12.8, 5, 12);
-      ctx.quadraticCurveTo(12.2, 11.2, 13, 3);
-      ctx.closePath();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(5, 3);
-      ctx.lineTo(5, 7);
-      ctx.moveTo(3, 5);
-      ctx.lineTo(7, 5);
-      ctx.moveTo(6, 17);
-      ctx.lineTo(6, 21);
-      ctx.moveTo(4, 19);
-      ctx.lineTo(8, 19);
-      ctx.stroke();
+      if (typeof Path2D !== 'undefined') {
+        const sparklesPath = new Path2D(
+          'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z'
+        );
+        ctx.stroke(sparklesPath);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(5, 3);
+        ctx.lineTo(5, 7);
+        ctx.moveTo(3, 5);
+        ctx.lineTo(7, 5);
+        ctx.moveTo(6, 17);
+        ctx.lineTo(6, 21);
+        ctx.moveTo(4, 19);
+        ctx.lineTo(8, 19);
+        ctx.moveTo(13, 3);
+        ctx.lineTo(15.286, 9.857);
+        ctx.lineTo(21, 12);
+        ctx.lineTo(15.286, 14.143);
+        ctx.lineTo(13, 21);
+        ctx.lineTo(10.714, 14.143);
+        ctx.lineTo(5, 12);
+        ctx.lineTo(10.714, 9.857);
+        ctx.closePath();
+        ctx.stroke();
+      }
       ctx.restore();
 
       cachedPngArtwork = c.toDataURL('image/png');
@@ -1395,23 +1422,30 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const ensureAudioCtx = useCallback(() => {
     if (!audioCtxRef.current) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (AudioContext) audioCtxRef.current = new AudioContext();
+      if (AudioContext) {
+        audioCtxRef.current = new AudioContext();
+      }
     }
     const ctx = audioCtxRef.current;
     if (ctx && !masterGainRef.current) {
       const mGain = ctx.createGain();
-      mGain.gain.setValueAtTime(activeTrackRef.current === 'off' ? 0 : 1, ctx.currentTime);
+      mGain.gain.setValueAtTime(0, ctx.currentTime);
+      mGain.connect(ctx.destination);
 
       if (typeof ctx.createMediaStreamDestination === 'function') {
         try {
           const dest = ctx.createMediaStreamDestination();
-          mGain.connect(dest);
+          const silentBridgeGain = ctx.createGain();
+          silentBridgeGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+          mGain.connect(silentBridgeGain);
+          silentBridgeGain.connect(dest);
           mediaDestRef.current = dest;
 
           if (!bgAudioElRef.current) {
             const audioEl = new Audio();
             audioEl.setAttribute('playsinline', 'true');
             audioEl.loop = true;
+            audioEl.muted = true;
             audioEl.addEventListener('play', () => syncMediaMetadata(activeTrackRef.current));
             bgAudioElRef.current = audioEl;
           }
@@ -1421,25 +1455,29 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
           if (activeTrackRef.current !== 'off') {
             bgAudioElRef.current.play().then(() => syncMediaMetadata(activeTrackRef.current)).catch(() => {});
           }
-        } catch (e) {
-          mGain.connect(ctx.destination);
-        }
-      } else {
-        mGain.connect(ctx.destination);
+        } catch (e) {}
       }
       masterGainRef.current = mGain;
     }
 
     if (ctx && masterGainRef.current && activeTrackRef.current !== 'off') {
-      masterGainRef.current.gain.cancelScheduledValues(ctx.currentTime);
-      masterGainRef.current.gain.setValueAtTime(1, ctx.currentTime);
+      const rampMasterIn = () => {
+        if (!masterGainRef.current || !audioCtxRef.current || activeTrackRef.current === 'off') return;
+        const nowT = audioCtxRef.current.currentTime;
+        masterGainRef.current.gain.cancelScheduledValues(nowT);
+        masterGainRef.current.gain.setValueAtTime(masterGainRef.current.gain.value, nowT);
+        masterGainRef.current.gain.linearRampToValueAtTime(1, nowT + 0.25);
+      };
+
       if (ctx.state !== 'running') {
         ctx.resume().then(() => {
           if (activeTrackRef.current !== 'off') {
+            rampMasterIn();
             setIsAudioActuallyPlaying(true);
           }
         }).catch(() => {});
       } else {
+        rampMasterIn();
         setIsAudioActuallyPlaying(true);
       }
       if (bgAudioElRef.current && bgAudioElRef.current.paused && hasUserInteractedRef.current) {
@@ -1475,20 +1513,22 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const dest = masterGainRef.current || ctx?.destination;
     if (!ctx || !dest || freq <= 0.01) return;
 
+    const safeStart = Math.max(startTime, ctx.currentTime + 0.015);
+
     const filterNode = ctx.createBiquadFilter();
     filterNode.type = 'lowpass';
-    filterNode.frequency.setValueAtTime(useLowpass ? Math.min(freq * 3.5, 2400) : Math.min(freq * 4, 2800), startTime);
-    filterNode.Q.setValueAtTime(0.6, startTime);
+    filterNode.frequency.setValueAtTime(useLowpass ? Math.min(freq * 3.0, 2000) : Math.min(freq * 3.2, 2200), safeStart);
+    filterNode.Q.setValueAtTime(0.5, safeStart);
     filterNode.connect(dest);
 
     const oscMain = ctx.createOscillator();
     const gainMain = ctx.createGain();
     oscMain.type = 'sine';
-    oscMain.frequency.setValueAtTime(freq, startTime);
+    oscMain.frequency.setValueAtTime(freq, safeStart);
 
-    gainMain.gain.setValueAtTime(0, startTime);
-    gainMain.gain.linearRampToValueAtTime(vol, startTime + 0.025);
-    gainMain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 1.9);
+    gainMain.gain.setValueAtTime(0, safeStart);
+    gainMain.gain.linearRampToValueAtTime(vol, safeStart + 0.035);
+    gainMain.gain.exponentialRampToValueAtTime(0.0001, safeStart + duration * 1.9);
 
     oscMain.connect(gainMain);
     gainMain.connect(filterNode);
@@ -1502,8 +1542,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       try { filterNode.disconnect(); } catch (e) {}
     };
 
-    oscMain.start(startTime);
-    oscMain.stop(startTime + duration * 1.9);
+    oscMain.start(safeStart);
+    oscMain.stop(safeStart + duration * 1.9);
   }, []);
 
   const startLookaheadAudioLoop = useCallback((trackType, customOffset = null) => {
@@ -1526,7 +1566,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       }
       setIsAudioActuallyPlaying(true);
 
-      const startCtxTime = ctx.currentTime + 0.05;
+      const startCtxTime = ctx.currentTime + 0.35;
       nextNoteTimeRef.current = startCtxTime;
       loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
       loopStartTimesRef.current = [];
@@ -2036,13 +2076,28 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
             <span>{formattedDateStr}</span>
           </span>
 
-          <button
-            onClick={() => onOpenFullscreen(item)}
-            className="px-3 py-1 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-500 font-semibold text-xs transition flex items-center space-x-1"
-          >
-            <IconMaximize className="w-3 h-3" />
-            <span>Fullscreen</span>
-          </button>
+          <div className="flex items-center space-x-1.5">
+            <button
+              type="button"
+              aria-label={`Share ${item.title}`}
+              onClick={() => onShareEvent(item)}
+              className={`p-1.5 rounded-xl border transition ${
+                isDarkMode
+                  ? 'border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-amber-400'
+                  : 'border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-amber-600'
+              }`}
+            >
+              <IconShare className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => onOpenFullscreen(item)}
+              className="px-3 py-1 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-500 font-semibold text-xs transition flex items-center space-x-1"
+            >
+              <IconMaximize className="w-3 h-3" />
+              <span>Fullscreen</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -2158,17 +2213,77 @@ function MainApp() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
+  const handleShare = useCallback(async (eventObj = null) => {
+    const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
+    let shareTitle = 'Festive Pulse — Holiday Countdown Dashboard';
+    let shareText = 'Count down to upcoming holidays and seasonal celebrations in real time on Festive Pulse!';
+
+    if (eventObj) {
+      const cd = computeCountdown(eventObj, nowRef.current, targetTimeModeRef.current);
+      const dateLabel = cd.targetDate.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      shareTitle = `${eventObj.title} Countdown — Festive Pulse`;
+      shareText = cd.isToday
+        ? `Happy ${eventObj.title}! Celebrating today on Festive Pulse!`
+        : `${cd.days}d ${cd.hours}h ${cd.minutes}m until ${eventObj.title} (${dateLabel}) on Festive Pulse!`;
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl
+        });
+        triggerToast(eventObj ? `Shared ${eventObj.title}!` : 'Shared Festive Pulse!');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    const fallbackText = shareUrl ? `${shareText}\n${shareUrl}` : shareText;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(fallbackText);
+        triggerToast(eventObj ? `Copied ${eventObj.title} countdown to clipboard!` : 'Share link copied to clipboard!');
+        return;
+      }
+    } catch (e) {}
+
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = fallbackText;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      triggerToast(eventObj ? `Copied ${eventObj.title} countdown to clipboard!` : 'Share link copied to clipboard!');
+    } catch (e) {
+      triggerToast('Unable to share on this browser');
+    }
+  }, [triggerToast]);
+
   const spotlightDefaultTrack = useMemo(() => {
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
       const d = getDynamicHolidayDateForYear(e, now.getFullYear());
       return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
     });
     if (todayEvent) return todayEvent.defaultTrack || 'ambient';
-    const sorted = [...HOLIDAY_CATALOG].sort(
-      (a, b) => getNextTargetDate(a, now, targetTimeMode) - getNextTargetDate(b, now, targetTimeMode)
-    );
+    const sorted = [...HOLIDAY_CATALOG].sort((a, b) => {
+      if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
+      const diffA = getNextTargetDate(a, now, targetTimeMode) - now;
+      const diffB = getNextTargetDate(b, now, targetTimeMode) - now;
+      return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
+    });
     return sorted[0]?.defaultTrack || 'ambient';
-  }, [now, targetTimeMode]);
+  }, [now, targetTimeMode, sortOrder]);
 
   const {
     activeTrack,
@@ -2312,11 +2427,16 @@ function MainApp() {
     if (todayCategoryEvent) return todayCategoryEvent;
 
     const sorted = [...categoryEvents].sort((a, b) => {
-      return getNextTargetDate(a, now, targetTimeMode) - getNextTargetDate(b, now, targetTimeMode);
+      if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
+      const targetA = countdownMap[a.id]?.targetDate || getNextTargetDate(a, now, targetTimeMode);
+      const targetB = countdownMap[b.id]?.targetDate || getNextTargetDate(b, now, targetTimeMode);
+      const diffA = targetA - now;
+      const diffB = targetB - now;
+      return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
     });
 
     return sorted[0] || categoryEvents[0];
-  }, [activeCategory, now, targetTimeMode]);
+  }, [activeCategory, now, targetTimeMode, sortOrder, countdownMap]);
 
   const fullscreenEvent = useMemo(() => {
     if (!fullscreenEventId) return null;
@@ -2419,6 +2539,7 @@ function MainApp() {
     };
 
     const scheduleNextTick = () => {
+      clearTimeout(timeoutId);
       const currentMs = getSyncedNowMs();
       const remainder = ((currentMs % 1000) + 1000) % 1000;
       const msUntilNextSecond = Math.max(20, 1000 - remainder + 5);
@@ -2435,11 +2556,10 @@ function MainApp() {
         if (ok) {
           const syncedMs = getSyncedNowMs();
           const newSec = Math.floor(syncedMs / 1000);
-          if (Math.abs(newSec - lastEmittedSec) >= 2) {
+          if (Math.abs(newSec - lastEmittedSec) >= 1) {
             lastEmittedSec = newSec;
             setNow(new Date(newSec * 1000));
           }
-          clearTimeout(timeoutId);
           scheduleNextTick();
         }
         return ok;
@@ -2456,7 +2576,6 @@ function MainApp() {
       if (document.visibilityState === 'visible') {
         lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
         setNow(getTickDate(false));
-        clearTimeout(timeoutId);
         scheduleNextTick();
         refreshTimeSync();
       }
@@ -2479,10 +2598,10 @@ function MainApp() {
     const handleOffline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
+      timeSyncGeneration += 1;
       serverClockOffsetMs = 0;
       lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
       setNow(getTickDate(false));
-      clearTimeout(timeoutId);
       scheduleNextTick();
     };
 
@@ -3421,6 +3540,21 @@ function MainApp() {
               )}
             </div>
 
+            {/* Share Button */}
+            <button
+              type="button"
+              aria-label="Share Festive Pulse"
+              onClick={() => handleShare()}
+              className={`p-2.5 rounded-xl transition flex items-center space-x-2 text-xs font-semibold border ${
+                isDarkMode
+                  ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-500/40 hover:text-amber-400'
+                  : 'bg-slate-100 border-slate-200 text-slate-600 hover:border-amber-500/40 hover:text-amber-600'
+              }`}
+            >
+              <IconShare className="w-4 h-4" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
+
             {/* Settings Button */}
             <div className="relative" ref={settingsMenuRef}>
               <button
@@ -3774,6 +3908,15 @@ function MainApp() {
                     <IconMaximize className="w-4 h-4" />
                     <span>Fullscreen View</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleShare(heroEvent)}
+                    className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white font-bold text-xs sm:text-sm shadow-lg transition flex items-center space-x-2"
+                  >
+                    <IconShare className="w-4 h-4 text-amber-300" />
+                    <span>Share Countdown</span>
+                  </button>
                 </div>
               </div>
 
@@ -3893,6 +4036,7 @@ function MainApp() {
                   targetMs={cd.targetDate.getTime()}
                   isDarkMode={isDarkMode}
                   onOpenFullscreen={handleOpenFullscreen}
+                  onShareEvent={handleShare}
                 />
               );
             })
@@ -3981,6 +4125,16 @@ function MainApp() {
                 />
               )}
             </div>
+
+            <button
+              type="button"
+              aria-label={`Share ${fullscreenEvent.title}`}
+              onClick={() => handleShare(fullscreenEvent)}
+              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 transition shadow-lg"
+            >
+              <IconShare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
+              <span className="hidden sm:inline">Share</span>
+            </button>
 
             <button
               aria-label="Exit fullscreen"
