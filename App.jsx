@@ -183,12 +183,6 @@ const IconSettings = ({ className = "w-4 h-4" }) => (
   </svg>
 );
 
-const IconShare = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-  </svg>
-);
-
 const ICON_COMPONENTS = {
   Bell: IconBell,
   TreePine: IconTree,
@@ -2076,28 +2070,13 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
             <span>{formattedDateStr}</span>
           </span>
 
-          <div className="flex items-center space-x-1.5">
-            <button
-              type="button"
-              aria-label={`Share ${item.title}`}
-              onClick={() => onShareEvent(item)}
-              className={`p-1.5 rounded-xl border transition ${
-                isDarkMode
-                  ? 'border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-amber-400'
-                  : 'border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-amber-600'
-              }`}
-            >
-              <IconShare className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              onClick={() => onOpenFullscreen(item)}
-              className="px-3 py-1 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-500 font-semibold text-xs transition flex items-center space-x-1"
-            >
-              <IconMaximize className="w-3 h-3" />
-              <span>Fullscreen</span>
-            </button>
-          </div>
+          <button
+            onClick={() => onOpenFullscreen(item)}
+            className="px-3 py-1 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-500 font-semibold text-xs transition flex items-center space-x-1"
+          >
+            <IconMaximize className="w-3 h-3" />
+            <span>Fullscreen</span>
+          </button>
         </div>
       </div>
     </div>
@@ -2212,63 +2191,6 @@ function MainApp() {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
-
-  const handleShare = useCallback(async (eventObj = null) => {
-    const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
-    let shareTitle = 'Festive Pulse — Holiday Countdown Dashboard';
-    let shareText = 'Count down to upcoming holidays and seasonal celebrations in real time on Festive Pulse!';
-
-    if (eventObj) {
-      const cd = computeCountdown(eventObj, nowRef.current, targetTimeModeRef.current);
-      const dateLabel = cd.targetDate.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      });
-      shareTitle = `${eventObj.title} Countdown — Festive Pulse`;
-      shareText = cd.isToday
-        ? `Happy ${eventObj.title}! Celebrating today on Festive Pulse!`
-        : `${cd.days}d ${cd.hours}h ${cd.minutes}m until ${eventObj.title} (${dateLabel}) on Festive Pulse!`;
-    }
-
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: shareTitle,
-          text: shareText,
-          url: shareUrl
-        });
-        triggerToast(eventObj ? `Shared ${eventObj.title}!` : 'Shared Festive Pulse!');
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
-
-    const fallbackText = shareUrl ? `${shareText}\n${shareUrl}` : shareText;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(fallbackText);
-        triggerToast(eventObj ? `Copied ${eventObj.title} countdown to clipboard!` : 'Share link copied to clipboard!');
-        return;
-      }
-    } catch (e) {}
-
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = fallbackText;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      triggerToast(eventObj ? `Copied ${eventObj.title} countdown to clipboard!` : 'Share link copied to clipboard!');
-    } catch (e) {
-      triggerToast('Unable to share on this browser');
-    }
-  }, [triggerToast]);
 
   const spotlightDefaultTrack = useMemo(() => {
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
@@ -3540,21 +3462,6 @@ function MainApp() {
               )}
             </div>
 
-            {/* Share Button */}
-            <button
-              type="button"
-              aria-label="Share Festive Pulse"
-              onClick={() => handleShare()}
-              className={`p-2.5 rounded-xl transition flex items-center space-x-2 text-xs font-semibold border ${
-                isDarkMode
-                  ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-500/40 hover:text-amber-400'
-                  : 'bg-slate-100 border-slate-200 text-slate-600 hover:border-amber-500/40 hover:text-amber-600'
-              }`}
-            >
-              <IconShare className="w-4 h-4" />
-              <span className="hidden sm:inline">Share</span>
-            </button>
-
             {/* Settings Button */}
             <div className="relative" ref={settingsMenuRef}>
               <button
@@ -3908,15 +3815,6 @@ function MainApp() {
                     <IconMaximize className="w-4 h-4" />
                     <span>Fullscreen View</span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleShare(heroEvent)}
-                    className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white font-bold text-xs sm:text-sm shadow-lg transition flex items-center space-x-2"
-                  >
-                    <IconShare className="w-4 h-4 text-amber-300" />
-                    <span>Share Countdown</span>
-                  </button>
                 </div>
               </div>
 
@@ -4036,7 +3934,6 @@ function MainApp() {
                   targetMs={cd.targetDate.getTime()}
                   isDarkMode={isDarkMode}
                   onOpenFullscreen={handleOpenFullscreen}
-                  onShareEvent={handleShare}
                 />
               );
             })
@@ -4125,16 +4022,6 @@ function MainApp() {
                 />
               )}
             </div>
-
-            <button
-              type="button"
-              aria-label={`Share ${fullscreenEvent.title}`}
-              onClick={() => handleShare(fullscreenEvent)}
-              className="px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 transition shadow-lg"
-            >
-              <IconShare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
-              <span className="hidden sm:inline">Share</span>
-            </button>
 
             <button
               aria-label="Exit fullscreen"
