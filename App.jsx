@@ -879,16 +879,28 @@ const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
 
 const TIME_SERVER_ENDPOINTS = [
   {
-    url: 'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
+    url: 'https://time.now/developer/api/timezone/Etc/UTC',
     parse: (data) => {
-      if (!data?.dateTime) return NaN;
-      const cleanIso = String(data.dateTime).replace(/Z$/i, '') + 'Z';
-      return Date.parse(cleanIso);
+      if (data?.datetime) {
+        const ms = Date.parse(String(data.datetime));
+        if (Number.isFinite(ms)) return { serverMs: ms, hasSubSecond: /\.\d+/.test(String(data.datetime)) };
+      }
+      if (data?.unixtime) {
+        return { serverMs: Number(data.unixtime) * 1000, hasSubSecond: false };
+      }
+      return null;
     }
   },
   {
-    url: 'https://time.now/developer/api/timezone/Etc/UTC',
-    parse: (data) => (data?.unixtime ? Number(data.unixtime) * 1000 : NaN)
+    url: 'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
+    parse: (data) => {
+      if (!data?.dateTime) return null;
+      const raw = String(data.dateTime);
+      const cleanIso = raw.replace(/Z$/i, '') + 'Z';
+      const ms = Date.parse(cleanIso);
+      if (!Number.isFinite(ms)) return null;
+      return { serverMs: ms, hasSubSecond: /\.\d+/.test(raw) };
+    }
   }
 ];
 
@@ -904,12 +916,14 @@ const syncWithTimeServers = async () => {
 
   try {
     for (const endpoint of TIME_SERVER_ENDPOINTS) {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      let bestSample = null;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
         if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
           return false;
         }
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), 3500) : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 3000) : null;
         try {
           const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
           const wallStart = Date.now();
@@ -925,24 +939,36 @@ const syncWithTimeServers = async () => {
           const data = await res.json();
           const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
           const wallEnd = Date.now();
-          const serverUtcMs = endpoint.parse(data);
-          if (Number.isFinite(serverUtcMs) && serverUtcMs > 0) {
+          const parsed = endpoint.parse(data);
+
+          if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
             const rtt = Math.max(0, t1 - t0);
-            if (rtt > 800 && attempt === 0) {
-              continue;
-            }
-            if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-              return false;
-            }
             const estimatedLocalAtResponse = wallStart + (wallEnd - wallStart) / 2;
-            serverClockOffsetMs = Math.round(serverUtcMs - estimatedLocalAtResponse);
-            return true;
+            // Whole-second APIs truncate milliseconds (0..999ms behind true time); add 500ms midpoint correction
+            const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
+            const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
+
+            if (!bestSample || rtt < bestSample.rtt) {
+              bestSample = { rtt, offset };
+            }
+            // Stop early if we got a fast sub-120ms ping
+            if (rtt <= 120) break;
+          } else {
+            break;
           }
-          break;
         } catch (e) {
           if (timeoutId) clearTimeout(timeoutId);
           break;
         }
+      }
+
+      if (bestSample) {
+        if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+          return false;
+        }
+        // Ignore tiny sub-80ms jitter if local system clock is already accurate
+        serverClockOffsetMs = Math.abs(bestSample.offset) < 80 ? 0 : bestSample.offset;
+        return true;
       }
     }
 
@@ -2665,11 +2691,9 @@ function MainApp() {
     let isCancelled = false;
     let lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
 
-    const getTickDate = (isBoundaryTick = false) => {
+    const getTickDate = () => {
       const syncedMs = getSyncedNowMs();
-      let targetSec = isBoundaryTick
-        ? Math.round(syncedMs / 1000)
-        : Math.floor(syncedMs / 1000);
+      let targetSec = Math.floor(syncedMs / 1000);
 
       if (targetSec < lastEmittedSec && lastEmittedSec - targetSec <= 2) {
         targetSec = lastEmittedSec;
@@ -2682,10 +2706,10 @@ function MainApp() {
       clearTimeout(timeoutId);
       const currentMs = getSyncedNowMs();
       const remainder = ((currentMs % 1000) + 1000) % 1000;
-      const msUntilNextSecond = Math.max(20, 1000 - remainder + 5);
+      const msUntilNextSecond = Math.max(5, 1000 - remainder + 1);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        setNow(getTickDate(true));
+        setNow(getTickDate());
         scheduleNextTick();
       }, msUntilNextSecond);
     };
@@ -2706,7 +2730,7 @@ function MainApp() {
       });
     };
 
-    setNow(getTickDate(false));
+    setNow(getTickDate());
     scheduleNextTick();
     refreshTimeSync();
 
@@ -2715,7 +2739,7 @@ function MainApp() {
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
         lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
-        setNow(getTickDate(false));
+        setNow(getTickDate());
         scheduleNextTick();
         refreshTimeSync();
       }
@@ -2741,7 +2765,7 @@ function MainApp() {
       timeSyncGeneration += 1;
       serverClockOffsetMs = 0;
       lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
-      setNow(getTickDate(false));
+      setNow(getTickDate());
       scheduleNextTick();
     };
 
