@@ -1956,19 +1956,20 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
       const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
 
       // iOS-style rubber-band compression when pulling past top or bottom bounds
-      let overscroll = 0;
-      if (scrollTop < 0) {
-        overscroll = scrollTop;
-      } else if (scrollTop > maxScroll) {
-        overscroll = scrollTop - maxScroll;
-      }
-
-      const stretchFactor = Math.min(0.45, Math.abs(overscroll) / 260);
-      const thumbRatio = Math.max(0.06, baseThumbRatio * (1 - stretchFactor));
+      const overscroll = scrollTop < 0 ? scrollTop : scrollTop > maxScroll ? scrollTop - maxScroll : 0;
+      const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
+      const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
+      const maxTopPercent = 100 - thumbHeightPercent;
+      const thumbTopPercent =
+        overscroll < 0
+          ? 0
+          : overscroll > 0
+          ? maxTopPercent
+          : progress * maxTopPercent;
 
       setScrollState((prev) => ({
         progress,
-        thumbRatio,
+        thumbRatio: thumbHeightPercent / 100,
         overscrollOffset: overscroll,
         isScrollable: true,
         isActive: showActive ? true : prev.isActive
@@ -1978,7 +1979,7 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
         if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
         hideTimerRef.current = setTimeout(() => {
           setScrollState((prev) => ({ ...prev, isActive: false }));
-        }, 1200);
+        }, 600);
       }
     };
 
@@ -2013,13 +2014,13 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
   return ReactDOM.createPortal(
     <div
       aria-hidden="true"
-      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: 140 }}
-      className={`md:hidden fixed right-0 rounded-l-full pointer-events-none transition-all duration-200 ${
-        scrollState.isActive ? 'w-3.5 opacity-100' : 'w-3 opacity-95'
+      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: 35 }}
+      className={`md:hidden fixed right-0 rounded-l-full pointer-events-none transition-[width,box-shadow] duration-200 opacity-100 ${
+        scrollState.isActive ? 'w-3.5' : 'w-3'
       } ${
         isDarkMode
-          ? 'bg-slate-950/95 border-y border-l border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
-          : 'bg-slate-200/95 border-y border-l border-amber-500/50 shadow-[0_0_10px_rgba(217,119,6,0.22)]'
+          ? 'bg-slate-950 border-y border-l border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
+          : 'bg-slate-200 border-y border-l border-amber-500/60 shadow-[0_0_10px_rgba(217,119,6,0.25)]'
       }`}
     >
       <div
@@ -2030,8 +2031,8 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
             ? 'linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #f43f5e 100%)'
             : 'linear-gradient(180deg, #f59e0b 0%, #d97706 45%, #e11d48 100%)',
           boxShadow: scrollState.isActive
-            ? '0 0 12px rgba(245, 158, 11, 0.85)'
-            : '0 0 8px rgba(245, 158, 11, 0.65)'
+            ? '0 0 12px rgba(245, 158, 11, 0.9)'
+            : '0 0 8px rgba(245, 158, 11, 0.7)'
         }}
         className="absolute inset-x-[1.5px] rounded-full transition-[top,height,box-shadow] duration-75 ease-out"
       />
@@ -2189,67 +2190,82 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
   return (
     <div
-      className={`rounded-3xl p-6 backdrop-blur-md border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group ${
+      className={`relative overflow-hidden rounded-3xl p-6 backdrop-blur-md border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group ${
         isDarkMode
-          ? 'bg-slate-900/80 border-slate-800/80 text-slate-100'
-          : 'bg-white/80 border-slate-200/80 text-slate-800'
+          ? 'bg-slate-900/75 border-white/15 hover:border-amber-400/50 text-slate-100'
+          : 'bg-white/85 border-slate-200/90 hover:border-amber-500/50 text-slate-800'
       }`}
     >
-      <div>
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 bg-gradient-to-br ${
+          item.themeBg || 'from-amber-950 via-slate-900 to-rose-950'
+        } ${
+          isDarkMode ? 'opacity-45 group-hover:opacity-65' : 'opacity-15 group-hover:opacity-25'
+        } transition-opacity duration-300 pointer-events-none`}
+      />
+
+      <div className="relative z-10">
         <div className="flex items-center justify-between mb-4">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+          <div className={`w-10 h-10 rounded-2xl flex items-center justify-center border ${
+            isDarkMode
+              ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+              : 'bg-amber-500/15 border-amber-500/30 text-amber-600'
+          }`}>
             <IconMapper name={item.icon} className="w-5 h-5" />
           </div>
-          <span className={`text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-full ${
-            isDarkMode ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
+          <span className={`text-[10px] uppercase font-bold tracking-wider px-2.5 py-1 rounded-full border ${
+            isDarkMode
+              ? 'bg-slate-950/60 border-white/10 text-slate-300'
+              : 'bg-white/80 border-slate-200 text-slate-600'
           }`}>
             {item.category}
           </span>
         </div>
 
-        <h3 className={`font-serif font-bold text-xl mb-1 transition-colors group-hover:text-amber-500 ${
+        <h3 className={`font-serif font-bold text-xl mb-1 transition-colors group-hover:text-amber-400 ${
           isDarkMode ? 'text-white' : 'text-slate-900'
         }`}>
           {item.title}
         </h3>
-        <p className="text-xs text-slate-400 leading-relaxed mb-6">
+        <p className={`text-xs leading-relaxed mb-6 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
           {item.description}
         </p>
       </div>
 
-      <div>
+      <div className="relative z-10">
         {isToday ? (
-          <div className="py-4 text-center rounded-2xl border border-amber-500/40 bg-amber-500/10">
+          <div className="py-4 text-center rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-emerald-500/20">
             <span className="font-serif font-bold text-lg text-amber-400 block">
               Happy {item.title}! 🎉
             </span>
           </div>
         ) : (
-          <div className={`grid grid-cols-4 gap-1.5 text-center py-3 rounded-2xl border ${
+          <div className={`grid grid-cols-4 gap-1.5 text-center py-3 px-2 rounded-2xl border ${
             isDarkMode
-              ? 'bg-slate-950/80 border-slate-800/60'
-              : 'bg-slate-100/80 border-slate-200/60'
+              ? 'bg-slate-950/75 border-white/10'
+              : 'bg-white/80 border-slate-200/80'
           }`}>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-sky-300' : 'text-sky-600'}`}>
                 {String(days).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Days</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
                 {String(hours).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Hrs</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`}>
                 {String(minutes).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Mins</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg text-amber-500 block`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Secs</span>
@@ -2257,7 +2273,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between text-xs text-slate-400 pt-1">
+        <div className={`mt-4 flex items-center justify-between text-xs pt-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
           <span className="font-medium flex items-center space-x-1">
             <IconClock className="w-3.5 h-3.5" />
             <span>{formattedDateStr}</span>
@@ -2265,7 +2281,11 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
           <button
             onClick={() => onOpenFullscreen(item)}
-            className="px-3 py-1 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-500 font-semibold text-xs transition flex items-center space-x-1"
+            className={`px-3 py-1 rounded-xl border font-semibold text-xs transition flex items-center space-x-1 ${
+              isDarkMode
+                ? 'border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300'
+                : 'border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700'
+            }`}
           >
             <IconMaximize className="w-3 h-3" />
             <span>Fullscreen</span>
@@ -3457,6 +3477,14 @@ function MainApp() {
     <div className={`h-screen h-dvh overflow-hidden transition-colors duration-500 font-sans relative ${
       isDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'
     }`}>
+      <div
+        aria-hidden="true"
+        className={`fixed inset-0 bg-gradient-to-br ${
+          heroEvent?.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'
+        } ${
+          isDarkMode ? 'opacity-70' : 'opacity-15'
+        } transition-all duration-700 pointer-events-none z-0`}
+      />
       <style>{`
         html, body {
           background-color: ${isDarkMode ? '#020617' : '#f8fafc'};
@@ -3468,31 +3496,46 @@ function MainApp() {
           overscroll-behavior-y: auto;
           -webkit-overflow-scrolling: touch;
         }
-        ::-webkit-scrollbar {
-          width: 10px;
-          height: 10px;
+        @media (max-width: 767px) {
+          .fp-dashboard-scroll {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+          }
+          .fp-dashboard-scroll::-webkit-scrollbar {
+            display: none;
+            width: 0;
+            height: 0;
+          }
         }
-        ::-webkit-scrollbar-track {
-          background-color: ${isDarkMode ? '#020617' : '#f1f5f9'};
-          border-left: 1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'};
-        }
-        ::-webkit-scrollbar-thumb {
-          background-color: #f59e0b;
-          background-image: ${isDarkMode
-            ? 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'
-            : 'linear-gradient(180deg, #d97706 0%, #e11d48 100%)'};
-          border-radius: 9999px;
-          border: 2px solid ${isDarkMode ? '#020617' : '#f1f5f9'};
-        }
-        ::-webkit-scrollbar-thumb:hover {
-          background-image: ${isDarkMode
-            ? 'linear-gradient(180deg, #fbbf24 0%, #fb7185 100%)'
-            : 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'};
+        @media (min-width: 768px) {
+          .fp-dashboard-scroll::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+          }
+          .fp-dashboard-scroll::-webkit-scrollbar-track {
+            background-color: ${isDarkMode ? '#020617' : '#f1f5f9'};
+            border-left: 1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'};
+          }
+          .fp-dashboard-scroll::-webkit-scrollbar-thumb {
+            background-color: #f59e0b;
+            background-image: ${isDarkMode
+              ? 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'
+              : 'linear-gradient(180deg, #d97706 0%, #e11d48 100%)'};
+            border-radius: 9999px;
+            border: 2px solid ${isDarkMode ? '#020617' : '#f1f5f9'};
+          }
+          .fp-dashboard-scroll::-webkit-scrollbar-thumb:hover {
+            background-image: ${isDarkMode
+              ? 'linear-gradient(180deg, #fbbf24 0%, #fb7185 100%)'
+              : 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'};
+          }
         }
         @supports not selector(::-webkit-scrollbar) {
-          * {
-            scrollbar-width: thin;
-            scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
+          @media (min-width: 768px) {
+            .fp-dashboard-scroll {
+              scrollbar-width: thin;
+              scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
+            }
           }
         }
         @keyframes fpFadeIn {
@@ -4067,8 +4110,8 @@ function MainApp() {
 
       <main
         ref={dashboardScrollRef}
-        style={{ paddingTop: `${navHeight + 24}px` }}
-        className="fp-dashboard-scroll h-full overflow-y-auto overflow-x-hidden relative z-10"
+        style={{ top: `${navHeight}px`, height: `calc(100% - ${navHeight}px)` }}
+        className="fp-dashboard-scroll fixed inset-x-0 bottom-0 pt-6 overflow-y-auto overflow-x-hidden z-10"
       >
         <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-8 space-y-10">
         {/* Spotlight Banner */}
@@ -4114,13 +4157,13 @@ function MainApp() {
               ) : (
                 <div className="grid grid-cols-4 gap-2 sm:gap-4 text-center w-full lg:w-auto">
                   {[
-                    { label: 'Days', value: heroTime.days },
-                    { label: 'Hours', value: heroTime.hours },
-                    { label: 'Mins', value: heroTime.minutes },
-                    { label: 'Secs', value: heroTime.seconds }
+                    { label: 'Days', value: heroTime.days, colorClass: 'text-sky-300' },
+                    { label: 'Hours', value: heroTime.hours, colorClass: 'text-emerald-300' },
+                    { label: 'Mins', value: heroTime.minutes, colorClass: 'text-rose-300' },
+                    { label: 'Secs', value: heroTime.seconds, colorClass: 'text-amber-400' }
                   ].map((unit, i) => (
                     <div key={i} className="bg-slate-900/60 backdrop-blur-md p-3 sm:p-6 rounded-2xl min-w-[70px] sm:min-w-[105px] border border-white/10 shadow-inner">
-                      <span className="block font-serif text-3xl sm:text-5xl font-extrabold text-amber-400">
+                      <span className={`block font-serif text-3xl sm:text-5xl font-extrabold ${unit.colorClass}`}>
                         {String(unit.value).padStart(2, '0')}
                       </span>
                       <span className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest mt-1 block">
@@ -4339,13 +4382,13 @@ function MainApp() {
             ) : (
               <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
                 {[
-                  { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days },
-                  { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours },
-                  { label: 'Minutes', shortLabel: 'Mins', value: fullscreenTime.minutes },
-                  { label: 'Seconds', shortLabel: 'Secs', value: fullscreenTime.seconds }
+                  { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days, colorClass: 'text-sky-300' },
+                  { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours, colorClass: 'text-emerald-300' },
+                  { label: 'Minutes', shortLabel: 'Mins', value: fullscreenTime.minutes, colorClass: 'text-rose-300' },
+                  { label: 'Seconds', shortLabel: 'Secs', value: fullscreenTime.seconds, colorClass: 'text-amber-400' }
                 ].map((unit, idx) => (
                   <div key={idx} className="fs-tile bg-slate-950/60 backdrop-blur-xl py-2.5 px-2 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl">
-                    <span className="fs-digit block font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-amber-400">
+                    <span className={`fs-digit block font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold ${unit.colorClass}`}>
                       {String(unit.value).padStart(2, '0')}
                     </span>
                     <span className="fs-unit text-[10px] sm:text-sm font-bold text-slate-300 uppercase tracking-wider sm:tracking-widest mt-1 sm:mt-1.5 block">
