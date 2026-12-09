@@ -1,10 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 
-/* ============================================================================
- * 1. ICON REGISTRY MODULE
- * ============================================================================ */
-
 const IconSparkles = ({ className = "w-5 h-5" }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
@@ -127,6 +123,20 @@ const IconSun = ({ className = "w-5 h-5" }) => (
   </svg>
 );
 
+const IconSnowflake = ({ className = "w-5 h-5" }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <g strokeLinecap="round" strokeLinejoin="round">
+      {[0, 60, 120, 180, 240, 300].map((deg) => (
+        <g key={deg} transform={`rotate(${deg} 12 12)`}>
+          <line x1="12" y1="12" x2="12" y2="2" />
+          <line x1="12" y1="6.4" x2="9.3" y2="3.7" />
+          <line x1="12" y1="6.4" x2="14.7" y2="3.7" />
+        </g>
+      ))}
+    </g>
+  </svg>
+);
+
 const IconMoon = ({ className = "w-5 h-5" }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
@@ -193,17 +203,15 @@ const ICON_COMPONENTS = {
   Compass: IconCompass,
   Gift: IconGift,
   Heart: IconHeart,
-  Globe: IconGlobe
+  Globe: IconGlobe,
+  Sun: IconSun,
+  Snowflake: IconSnowflake
 };
 
 const IconMapper = React.memo(({ name, className = "w-5 h-5" }) => {
   const Component = ICON_COMPONENTS[name] || IconSparkles;
   return <Component className={className} />;
 });
-
-/* ============================================================================
- * 2. ASTRONOMICAL & MULTI-YEAR CALENDAR ENGINE
- * ============================================================================ */
 
 const getNthWeekdayOfMonth = (year, monthZeroIndexed, weekday, nth) => {
   const firstDay = new Date(year, monthZeroIndexed, 1).getDay();
@@ -212,6 +220,7 @@ const getNthWeekdayOfMonth = (year, monthZeroIndexed, weekday, nth) => {
 };
 
 const getEasterSunday = (year) => {
+  // Jean Meeus, Astronomical Algorithms (Ch. 7, Gregorian Easter)
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;
@@ -229,55 +238,166 @@ const getEasterSunday = (year) => {
   return new Date(year, month, day, 0, 0, 0, 0);
 };
 
-const getAstronomicalSolsticeDate = (year, isWinter) => {
-  const y = (year - 2000) / 1000;
-  const jde0 = isWinter
-    ? 2451900.05952 + 365242.74049 * y - 0.06223 * y * y - 0.00823 * y * y * y
-    : 2451716.56767 + 365241.62603 * y + 0.00325 * y * y + 0.00888 * y * y * y;
-  const utcMillis = (jde0 - 2440587.5) * 86400000;
+const jdeToLocalMidnightDate = (jde) => {
+  // Convert Julian Ephemeris Day (JDE) to local calendar date (00:00:00.000)
+  const utcMillis = (jde - 2440587.5) * 86400000;
   const d = new Date(utcMillis);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 };
 
-const getInfiniteLunarNewYear = (year) => {
-  try {
-    const fmt = new Intl.DateTimeFormat('en-US-u-ca-chinese', { month: 'numeric', day: 'numeric' });
-    for (let offset = 0; offset <= 45; offset++) {
-      const d = new Date(year, 0, 20 + offset, 0, 0, 0, 0);
-      const parts = fmt.formatToParts(d);
-      const monthRaw = parts.find(p => p.type === 'month')?.value || '';
-      const dayRaw = parts.find(p => p.type === 'day')?.value || '';
-      const isLeapMonth = /bis|leap/i.test(monthRaw);
-      const monthNum = Number(monthRaw.replace(/\D/g, ''));
-      const dayNum = Number(dayRaw.replace(/\D/g, ''));
-      if (!isLeapMonth && monthNum === 1 && dayNum === 1) {
-        return d;
-      }
-    }
-  } catch (e) {}
-  return new Date(year, 1, 10, 0, 0, 0, 0);
+const getMeeusSolsticeJDE = (year, isWinter) => {
+  // Jean Meeus, Astronomical Algorithms (2nd ed., Ch. 27, Table 27.B for 1000 to 3000)
+  const y = (year - 2000) / 1000;
+  const y2 = y * y;
+  const y3 = y2 * y;
+  const y4 = y3 * y;
+
+  const jde0 = isWinter
+    ? 2451900.05952 + 365242.74049 * y - 0.06223 * y2 - 0.00823 * y3 + 0.00038 * y4
+    : 2451716.56767 + 365241.62603 * y + 0.00325 * y2 + 0.00088 * y3 - 0.00002 * y4;
+
+  const T = (jde0 - 2451545.0) / 36525;
+  const rad = Math.PI / 180;
+  const W = (35999.373 * T - 2.47) * rad;
+  const deltaLambda = 1 + 0.0334 * Math.cos(W) + 0.0007 * Math.cos(2 * W);
+
+  // Leading Meeus periodic terms for solstice corrections (0.00001 day precision)
+  const S =
+    485 * Math.cos((324.96 + 1934.136 * T) * rad) +
+    203 * Math.cos((337.23 + 32964.467 * T) * rad) +
+    199 * Math.cos((342.08 + 20.186 * T) * rad) +
+    182 * Math.cos((27.85 + 445267.112 * T) * rad) +
+    156 * Math.cos((73.14 + 45036.886 * T) * rad) +
+    136 * Math.cos((171.52 + 22518.443 * T) * rad) +
+    77 * Math.cos((222.54 + 65928.934 * T) * rad);
+
+  return jde0 + (0.00001 * S) / deltaLambda;
+};
+
+const getAstronomicalSolsticeDate = (year, isWinter) => {
+  return jdeToLocalMidnightDate(getMeeusSolsticeJDE(year, isWinter));
+};
+
+const getMeeusNewMoonJDE = (k) => {
+  // Jean Meeus, Astronomical Algorithms (2nd ed., Ch. 49, Phases of the Moon)
+  const T = k / 1236.85;
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const T4 = T3 * T;
+  const rad = Math.PI / 180;
+
+  let JDE =
+    2451550.09766 +
+    29.530588861 * k +
+    0.00015437 * T2 -
+    0.000000150 * T3 +
+    0.00000000073 * T4;
+
+  const E = 1 - 0.002516 * T - 0.0000074 * T2;
+  const E2 = E * E;
+
+  const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2 - 0.00000011 * T3) * rad;
+  const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4) * rad;
+  const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4) * rad;
+  const Omega = (124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3) * rad;
+
+  const A1 = (299.77 + 0.107408 * k - 0.009173 * T2) * rad;
+  const A2 = (251.88 + 0.016321 * k) * rad;
+  const A3 = (251.18 + 26.651802 * k) * rad;
+  const A4 = (349.2 + 36.412478 * k) * rad;
+  const A5 = (140.4 + 14.179461 * k) * rad;
+  const A6 = (15.8 + 13.817304 * k) * rad;
+  const A7 = (125.2 + 1.014016 * k) * rad;
+  const A8 = (182.7 + 0.224175 * k) * rad;
+  const A9 = (14.2 + 0.712737 * k) * rad;
+  const A10 = (273.3 + 1.993807 * k) * rad;
+  const A11 = (194.8 + 0.361624 * k) * rad;
+  const A12 = (335.6 + 0.873201 * k) * rad;
+  const A13 = (210.9 + 0.843294 * k) * rad;
+  const A14 = (119.9 + 0.114935 * k) * rad;
+
+  JDE +=
+    -0.40720 * Math.sin(Mp) +
+    0.17241 * E * Math.sin(M) +
+    0.01608 * Math.sin(2 * Mp) +
+    0.01039 * Math.sin(2 * F) +
+    0.00739 * E * Math.sin(Mp - M) -
+    0.00514 * E * Math.sin(Mp + M) +
+    0.00208 * E2 * Math.sin(2 * M) -
+    0.00111 * Math.sin(Mp - 2 * F) -
+    0.00057 * Math.sin(Mp + 2 * F) +
+    0.00056 * E * Math.sin(2 * Mp + M) -
+    0.00042 * Math.sin(3 * Mp) +
+    0.00042 * E * Math.sin(M + 2 * F) +
+    0.00038 * E * Math.sin(M - 2 * F) -
+    0.00024 * E * Math.sin(2 * Mp - M) -
+    0.00017 * Math.sin(Omega) -
+    0.00007 * Math.sin(Mp + 2 * M) +
+    0.00004 * Math.sin(2 * Mp - 2 * F) +
+    0.00004 * Math.sin(3 * M) +
+    0.00003 * Math.sin(Mp + M - 2 * F) +
+    0.00003 * Math.sin(2 * Mp + 2 * F) -
+    0.00003 * Math.sin(Mp + M + 2 * F) +
+    0.00003 * Math.sin(Mp - M + 2 * F) -
+    0.00002 * Math.sin(Mp - M - 2 * F) -
+    0.00002 * Math.sin(3 * Mp + M) +
+    0.00002 * Math.sin(4 * Mp);
+
+  JDE +=
+    0.000325 * Math.sin(A1) +
+    0.000165 * Math.sin(A2) +
+    0.000164 * Math.sin(A3) +
+    0.000126 * Math.sin(A4) +
+    0.000110 * Math.sin(A5) +
+    0.000062 * Math.sin(A6) +
+    0.000060 * Math.sin(A7) +
+    0.000056 * Math.sin(A8) +
+    0.000047 * Math.sin(A9) +
+    0.000042 * Math.sin(A10) +
+    0.000040 * Math.sin(A11) +
+    0.000037 * Math.sin(A12) +
+    0.000035 * Math.sin(A13) +
+    0.000023 * Math.sin(A14);
+
+  return JDE;
 };
 
 const getMeeusNewMoonUTC = (k) => {
-  const T = k / 1236.85;
-  const T2 = T * T, T3 = T2 * T, T4 = T3 * T;
-  const rad = Math.PI / 180;
-  let JDE = 2451550.09766 + 29.530588861 * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4;
-  const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2) * rad;
-  const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2) * rad;
-  const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2) * rad;
-  JDE += -0.40720 * Math.sin(Mp) + 0.17241 * Math.sin(M) + 0.01608 * Math.sin(2 * Mp)
-       + 0.01039 * Math.sin(2 * F) + 0.00739 * Math.sin(Mp - M) - 0.00514 * Math.sin(Mp + M);
-  return new Date((JDE - 2440587.5) * 86400000);
+  return new Date((getMeeusNewMoonJDE(k) - 2440587.5) * 86400000);
+};
+
+const getInfiniteLunarNewYear = (year) => {
+  // Find the new moon after winter solstice and second new moon after solstice using Meeus Ch. 49 & Ch. 27
+  const prevWinterSolsticeJDE = getMeeusSolsticeJDE(year - 1, true);
+  const kApprox = Math.round((prevWinterSolsticeJDE - 2451550.09766) / 29.530588861);
+
+  const newMoonsAfterSolstice = [];
+  for (let dk = -2; dk <= 4; dk++) {
+    const nmJDE = getMeeusNewMoonJDE(kApprox + dk);
+    if (nmJDE > prevWinterSolsticeJDE) {
+      newMoonsAfterSolstice.push(nmJDE);
+    }
+  }
+
+  newMoonsAfterSolstice.sort((a, b) => a - b);
+  const cnyJDE = newMoonsAfterSolstice[1] || newMoonsAfterSolstice[0];
+  if (cnyJDE) {
+    // Beijing Time (UTC+8) calendar day per Chinese astronomical lunisolar rule
+    const cstDate = new Date((cnyJDE - 2440587.5) * 86400000 + 8 * 3600000);
+    return new Date(cstDate.getUTCFullYear(), cstDate.getUTCMonth(), cstDate.getUTCDate(), 0, 0, 0, 0);
+  }
+  return new Date(year, 1, 10, 0, 0, 0, 0);
 };
 
 const getInfiniteDiwali = (year) => {
+  // Search lunations around autumn/early winter (IST = UTC+5:30) with a broad window
   const kApprox = Math.round((year + 0.82 - 2000) * 12.3685);
-  for (let dk = -1; dk <= 1; dk++) {
+  for (let dk = -2; dk <= 2; dk++) {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
     const istDate = new Date(nm.getTime() + 5.5 * 3600000);
-    const m = istDate.getUTCMonth(), d = istDate.getUTCDate();
-    if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 16) || (m === 10 && d <= 21))) {
+    const m = istDate.getUTCMonth();
+    const d = istDate.getUTCDate();
+    if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 10) || m === 10 || (m === 11 && d <= 5))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
   }
@@ -298,28 +418,24 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
     }
     case 'easter':
       return getEasterSunday(year);
-    case 'mothers-day':
-      return getNthWeekdayOfMonth(year, 4, 0, 2);
     case 'victoria-day': {
       const may25 = new Date(year, 4, 25, 0, 0, 0, 0);
       const dayOfWeek = may25.getDay();
       const diff = dayOfWeek === 1 ? 7 : (dayOfWeek + 6) % 7;
       return new Date(year, 4, 25 - diff, 0, 0, 0, 0);
     }
-    case 'fathers-day':
-      return getNthWeekdayOfMonth(year, 5, 0, 3);
     case 'summer-solstice':
       return getAstronomicalSolsticeDate(year, false);
     case 'thanksgiving-ca':
       return getNthWeekdayOfMonth(year, 9, 1, 2);
+    case 'thanksgiving-us':
+      return getNthWeekdayOfMonth(year, 10, 4, 4);
     case 'dst-end': {
       const d = getNthWeekdayOfMonth(year, 10, 0, 1);
       return new Date(new Date(year, 10, d.getDate(), 1, 59, 59, 999).getTime() + 1);
     }
     case 'diwali':
       return getInfiniteDiwali(year);
-    case 'thanksgiving-us':
-      return getNthWeekdayOfMonth(year, 10, 4, 4);
     case 'winter-solstice':
       return getAstronomicalSolsticeDate(year, true);
     default: {
@@ -447,18 +563,6 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-emerald-950 via-slate-900 to-blue-950'
   },
   {
-    id: 'mothers-day',
-    title: "Mother's Day",
-    category: 'global',
-    rule: 'mothers-day',
-    icon: 'Heart',
-    defaultTrack: 'ambient',
-    defaultFx: 'hearts',
-    description: 'A special day honoring mothers, maternal bonds, and the influential role of mothers in society.',
-    quote: 'All that I am, or hope to be, I owe to my angel mother.',
-    themeBg: 'from-rose-950 via-pink-900 to-slate-950'
-  },
-  {
     id: 'victoria-day',
     title: 'Victoria Day',
     category: 'global',
@@ -471,23 +575,11 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-indigo-950 via-purple-900 to-slate-950'
   },
   {
-    id: 'fathers-day',
-    title: "Father's Day",
-    category: 'global',
-    rule: 'fathers-day',
-    icon: 'Heart',
-    defaultTrack: 'ambient',
-    defaultFx: 'hearts',
-    description: 'A day honoring fathers, fatherhood, paternal bonds, and the guidance of father figures.',
-    quote: 'A father is someone you look up to no matter how tall you grow.',
-    themeBg: 'from-blue-950 via-slate-900 to-cyan-950'
-  },
-  {
     id: 'midsummer',
     title: 'Midsummer Solstice',
     category: 'seasonal',
     rule: 'summer-solstice',
-    icon: 'Compass',
+    icon: 'Sun',
     defaultTrack: 'ambient',
     defaultFx: 'embers',
     description: 'The longest day of the year celebrated with bonfires, music, and summer warmth.',
@@ -518,6 +610,18 @@ const HOLIDAY_CATALOG = [
     description: 'An autumn celebration giving thanks for the autumn harvest, family gatherings, and traditions across Canada.',
     quote: 'Gratitude turns what we have into enough.',
     themeBg: 'from-red-950 via-amber-900 to-slate-950'
+  },
+  {
+    id: 'thanksgiving-us',
+    title: 'US Thanksgiving',
+    category: 'global',
+    rule: 'thanksgiving-us',
+    icon: 'Utensils',
+    defaultTrack: 'ambient',
+    defaultFx: 'leaves',
+    description: 'An autumn harvest holiday celebrated on the fourth Thursday of November with family gatherings, feasts, and gratitude.',
+    quote: 'Gratitude turns what we have into enough.',
+    themeBg: 'from-amber-950 via-orange-950 to-slate-950'
   },
   {
     id: 'halloween',
@@ -571,23 +675,11 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-slate-950 via-red-950 to-slate-900'
   },
   {
-    id: 'thanksgiving-us',
-    title: 'US Thanksgiving',
-    category: 'global',
-    rule: 'thanksgiving-us',
-    icon: 'Utensils',
-    defaultTrack: 'ambient',
-    defaultFx: 'leaves',
-    description: 'Expressing gratitude with family, traditional feasts, autumn football, and harvest gatherings in the United States.',
-    quote: 'Give thanks for all the harvest blessings.',
-    themeBg: 'from-amber-950 via-amber-900 to-slate-900'
-  },
-  {
     id: 'solstice',
     title: 'Winter Solstice',
     category: 'seasonal',
     rule: 'winter-solstice',
-    icon: 'Compass',
+    icon: 'Snowflake',
     defaultTrack: 'song',
     defaultFx: 'snow',
     description: 'The shortest day and longest night of the year, marking the return of light.',
@@ -725,10 +817,13 @@ const getNextTargetDate = (eventObj, now, targetTimeMode) => {
   if (!eventObj) return new Date(now.getTime());
   let year = now.getFullYear();
   let target = applyTargetTimeOfDay(getDynamicHolidayDateForYear(eventObj, year), eventObj, targetTimeMode);
-  while (target < now) {
+  let guard = 0;
+  while (target < now && guard < 10) {
     year += 1;
+    guard += 1;
     target = applyTargetTimeOfDay(getDynamicHolidayDateForYear(eventObj, year), eventObj, targetTimeMode);
   }
+  if (isNaN(target.getTime())) return new Date(now.getTime());
   return target;
 };
 
@@ -775,10 +870,6 @@ const computeCountdown = (eventObj, now, targetTimeMode) => {
     targetDate: nextTarget
   };
 };
-
-/* ============================================================================
- * 2B. NETWORK TIME SERVER SYNC WITH AUTOMATIC LOCAL CLOCK FALLBACK
- * ============================================================================ */
 
 let serverClockOffsetMs = 0;
 let isTimeSyncInFlight = false;
@@ -860,10 +951,6 @@ const syncWithTimeServers = async () => {
     isTimeSyncInFlight = false;
   }
 };
-
-/* ============================================================================
- * 3. POLYPHONIC WEB AUDIO & MOBILE MEDIA SESSION ENGINE
- * ============================================================================ */
 
 const PLAYABLE_TRACKS = ['ambient', 'song', 'halloween', 'timed'];
 
@@ -1064,7 +1151,6 @@ const getPngArtworkUrl = () => {
 function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const [activeTrack, setActiveTrack] = useState('off');
   const [isAudioActuallyPlaying, setIsAudioActuallyPlaying] = useState(false);
-  const [hasAutoplayUnlocked, setHasAutoplayUnlocked] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
   const activeTrackRef = useRef('off');
   const spotlightTrackRef = useRef(spotlightTrack);
@@ -1221,7 +1307,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const selectTrack = useCallback((trackId, toastMsg, isAutoSwitch = false, keepAutoSwitch = false) => {
     if (!isAutoSwitch) {
       hasUserInteractedRef.current = true;
-      setHasAutoplayUnlocked(true);
       if (!keepAutoSwitch) {
         manualTrackOverrideRef.current = true;
       }
@@ -1251,14 +1336,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     } else {
       const ctx = audioCtxRef.current;
       if (ctx && ctx.state === 'running') {
-        setHasAutoplayUnlocked(true);
         setIsAudioActuallyPlaying(true);
       } else {
         setIsAudioActuallyPlaying(false);
         if (ctx && ctx.state === 'suspended') {
           ctx.resume().then(() => {
             if (activeTrackRef.current !== 'off' && audioCtxRef.current?.state === 'running') {
-              setHasAutoplayUnlocked(true);
               setIsAudioActuallyPlaying(true);
             }
           }).catch(() => {});
@@ -1316,7 +1399,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     activeTrackRef.current = target;
     syncMediaMetadata(target, false);
     if (audioCtxRef.current?.state === 'running') {
-      setHasAutoplayUnlocked(true);
       setIsAudioActuallyPlaying(true);
     }
     setActiveTrack(target);
@@ -1681,9 +1763,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   useEffect(() => {
     const keepAudioAlive = (e) => {
-      if (e && (e.type === 'pointerdown' || e.type === 'click') && !hasUserInteractedRef.current) {
+      if (e && e.type === 'pointerdown' && !hasUserInteractedRef.current) {
         hasUserInteractedRef.current = true;
-        setHasAutoplayUnlocked(true);
         if (activeTrackRef.current === 'off') {
           selectTrackRef.current?.(spotlightTrackRef.current || 'ambient', null, false, true);
           return;
@@ -1773,7 +1854,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   return {
     activeTrack,
     isAudioActuallyPlaying,
-    hasAutoplayUnlocked,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -1783,10 +1863,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     cycleTrack
   };
 }
-
-/* ============================================================================
- * 4. MEMOIZED UI SUBCOMPONENTS
- * ============================================================================ */
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -1840,8 +1916,125 @@ const ToastPortal = React.memo(({ message }) => {
       style={{ zIndex: 2147483647 }}
       className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 max-w-[calc(100vw-2rem)] bg-slate-900 text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-2xl flex items-center space-x-3 border border-slate-700 animate-in fade-in slide-in-from-bottom-5 duration-200"
     >
-      <IconCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-      <span className="text-xs font-semibold tracking-wide truncate">{message}</span>
+      <div className="p-1.5 rounded-full bg-amber-500/20 text-amber-400 shrink-0">
+        <IconCheck className="w-4 h-4" />
+      </div>
+      <span className="text-xs sm:text-sm font-semibold">{message}</span>
+    </div>,
+    document.body
+  );
+});
+
+const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContainerRef }) => {
+  const [scrollState, setScrollState] = useState({
+    progress: 0,
+    thumbRatio: 0.25,
+    overscrollOffset: 0,
+    isScrollable: false,
+    isActive: false
+  });
+  const hideTimerRef = useRef(null);
+
+  useEffect(() => {
+    const el = scrollContainerRef?.current;
+    if (!el) return;
+
+    const updateMetrics = (showActive = false) => {
+      const scrollTop = el.scrollTop || 0;
+      const clientHeight = el.clientHeight || 0;
+      const scrollHeight = el.scrollHeight || 0;
+      const maxScroll = scrollHeight - clientHeight;
+
+      if (maxScroll <= 12) {
+        setScrollState((prev) =>
+          prev.isScrollable ? { ...prev, isScrollable: false, isActive: false } : prev
+        );
+        return;
+      }
+
+      const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
+      const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
+
+      // iOS-style rubber-band compression when pulling past top or bottom bounds
+      let overscroll = 0;
+      if (scrollTop < 0) {
+        overscroll = scrollTop;
+      } else if (scrollTop > maxScroll) {
+        overscroll = scrollTop - maxScroll;
+      }
+
+      const stretchFactor = Math.min(0.45, Math.abs(overscroll) / 260);
+      const thumbRatio = Math.max(0.06, baseThumbRatio * (1 - stretchFactor));
+
+      setScrollState((prev) => ({
+        progress,
+        thumbRatio,
+        overscrollOffset: overscroll,
+        isScrollable: true,
+        isActive: showActive ? true : prev.isActive
+      }));
+
+      if (showActive) {
+        if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = setTimeout(() => {
+          setScrollState((prev) => ({ ...prev, isActive: false }));
+        }, 1200);
+      }
+    };
+
+    const handleScroll = () => updateMetrics(true);
+    const handleResize = () => updateMetrics(false);
+
+    updateMetrics(false);
+    el.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
+
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => updateMetrics(false));
+      ro.observe(el);
+    }
+
+    return () => {
+      el.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+      if (ro) ro.disconnect();
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [scrollContainerRef]);
+
+  if (!scrollState.isScrollable || typeof document === 'undefined') return null;
+
+  const topOffset = navHeight + 6;
+  const bottomOffset = 8;
+  const thumbHeightPercent = scrollState.thumbRatio * 100;
+  const thumbTopPercent = scrollState.progress * (100 - thumbHeightPercent);
+
+  return ReactDOM.createPortal(
+    <div
+      aria-hidden="true"
+      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: 140 }}
+      className={`md:hidden fixed right-0 rounded-l-full pointer-events-none transition-all duration-200 ${
+        scrollState.isActive ? 'w-3.5 opacity-100' : 'w-3 opacity-95'
+      } ${
+        isDarkMode
+          ? 'bg-slate-950/95 border-y border-l border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
+          : 'bg-slate-200/95 border-y border-l border-amber-500/50 shadow-[0_0_10px_rgba(217,119,6,0.22)]'
+      }`}
+    >
+      <div
+        style={{
+          height: `${thumbHeightPercent}%`,
+          top: `${thumbTopPercent}%`,
+          backgroundImage: isDarkMode
+            ? 'linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #f43f5e 100%)'
+            : 'linear-gradient(180deg, #f59e0b 0%, #d97706 45%, #e11d48 100%)',
+          boxShadow: scrollState.isActive
+            ? '0 0 12px rgba(245, 158, 11, 0.85)'
+            : '0 0 8px rgba(245, 158, 11, 0.65)'
+        }}
+        className="absolute inset-x-[1.5px] rounded-full transition-[top,height,box-shadow] duration-75 ease-out"
+      />
     </div>,
     document.body
   );
@@ -2083,10 +2276,6 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
   );
 });
 
-/* ============================================================================
- * 5. MAIN DASHBOARD APPLICATION
- * ============================================================================ */
-
 function MainApp() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -2141,6 +2330,7 @@ function MainApp() {
   }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
 
   const confettiEndTimeRef = useRef(0);
+  const confettiFadeOutStartRef = useRef(0);
   const isConfettiActiveRef = useRef(false);
   isConfettiActiveRef.current = isConfettiActive;
   const resetConfettiPositionsRef = useRef(null);
@@ -2157,6 +2347,7 @@ function MainApp() {
   const navChimeMenuRef = useRef(null);
   const fsChimeMenuRef = useRef(null);
   const navBarRef = useRef(null);
+  const dashboardScrollRef = useRef(null);
   const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
@@ -2210,7 +2401,6 @@ function MainApp() {
   const {
     activeTrack,
     isAudioActuallyPlaying,
-    hasAutoplayUnlocked,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -2239,9 +2429,11 @@ function MainApp() {
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     setIsConfettiActive((prev) => {
-      if (prev) {
-        confettiEndTimeRef.current = 0;
-        resetConfettiPositionsRef.current?.();
+      const nowMs = getSyncedNowMs();
+      const isAlreadyFadingOut = prev && confettiFadeOutStartRef.current > 0 && nowMs >= confettiFadeOutStartRef.current;
+      if (prev && !isAlreadyFadingOut) {
+        confettiFadeOutStartRef.current = nowMs;
+        confettiEndTimeRef.current = nowMs + 900;
         const curNow = nowRef.current;
         const curMode = targetTimeModeRef.current;
         const activeWindow = HOLIDAY_CATALOG.find((ev) => {
@@ -2253,12 +2445,13 @@ function MainApp() {
         if (activeWindow) {
           dismissedHolidayWindowRef.current = `${activeWindow.id}-${curNow.getFullYear()}-${curNow.getMonth()}-${curNow.getDate()}`;
         }
-        triggerToast('Confetti stopped');
-        return false;
+        triggerToast('Confetti stopping...');
+        return prev;
       }
       dismissedHolidayWindowRef.current = null;
       resetConfettiPositionsRef.current?.();
-      confettiEndTimeRef.current = Date.now() + 8000;
+      confettiFadeOutStartRef.current = nowMs + 8500;
+      confettiEndTimeRef.current = nowMs + 10000;
       if (customToastMsg) triggerToast(customToastMsg);
       return true;
     });
@@ -2278,16 +2471,16 @@ function MainApp() {
     if (matchingHoliday) {
       const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
       if (dismissedHolidayWindowRef.current !== windowKey) {
+        if (!isConfettiActiveRef.current) {
+          resetConfettiPositionsRef.current?.();
+        }
         const windowEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, 0, 0, 0).getTime();
-        if (confettiEndTimeRef.current < windowEnd) {
-          confettiEndTimeRef.current = windowEnd;
-        }
-        if (!isConfettiActive) {
-          setIsConfettiActive(true);
-        }
+        confettiFadeOutStartRef.current = windowEnd - 1500;
+        confettiEndTimeRef.current = windowEnd;
+        setIsConfettiActive(true);
       }
     }
-  }, [now, targetTimeMode, isConfettiActive]);
+  }, [now, targetTimeMode]);
 
   const countdownMap = useMemo(() => {
     const map = {};
@@ -2350,6 +2543,11 @@ function MainApp() {
 
     const sorted = [...categoryEvents].sort((a, b) => {
       if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
+      const aIsToday = Boolean(countdownMap[a.id]?.isToday);
+      const bIsToday = Boolean(countdownMap[b.id]?.isToday);
+      if (sortOrder === 'earliest' && aIsToday !== bIsToday) {
+        return aIsToday ? -1 : 1;
+      }
       const targetA = countdownMap[a.id]?.targetDate || getNextTargetDate(a, now, targetTimeMode);
       const targetB = countdownMap[b.id]?.targetDate || getNextTargetDate(b, now, targetTimeMode);
       const diffA = targetA - now;
@@ -2549,15 +2747,6 @@ function MainApp() {
     document.body.style.backgroundColor = bgHex;
   }, [isDarkMode]);
 
-  useEffect(() => {
-    if (!fullscreenEventId) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [fullscreenEventId]);
-
   // Interactive Particle & Confetti Canvas Effect
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -2612,17 +2801,22 @@ function MainApp() {
     resize();
     window.addEventListener('resize', resize);
 
-    const confettiParticles = Array.from({ length: 110 }).map(() => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * -window.innerHeight,
-      w: Math.random() * 10 + 6,
+    const confettiShapes = ['ribbon', 'streamer', 'star', 'circle'];
+    const confettiParticles = Array.from({ length: 135 }).map((_, idx) => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * -canvas.height,
+      w: Math.random() * 11 + 6,
       h: Math.random() * 6 + 4,
-      speedY: Math.random() * 3.5 + 2,
-      speedX: (Math.random() - 0.5) * 1.5,
+      speedY: Math.random() * 3.2 + 1.8,
+      speedX: (Math.random() - 0.5) * 1.6,
       oscillation: Math.random() * Math.PI * 2,
       oscSpeed: Math.random() * 0.08 + 0.03,
       rotation: Math.random() * 360,
       rotSpeed: (Math.random() - 0.5) * 8,
+      tiltAngle: Math.random() * Math.PI * 2,
+      tiltSpeed: Math.random() * 0.14 + 0.06,
+      shimmerPhase: Math.random() * Math.PI * 2,
+      shape: confettiShapes[idx % confettiShapes.length],
       color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
     }));
 
@@ -2630,9 +2824,38 @@ function MainApp() {
       confettiParticles.forEach((c) => {
         c.x = Math.random() * canvas.width;
         c.y = Math.random() * -canvas.height - 20;
+        c.tiltAngle = Math.random() * Math.PI * 2;
       });
     };
     resetConfettiPositionsRef.current = resetConfetti;
+
+    const drawConfettiStar = (size, fill) => {
+      ctx.beginPath();
+      const spikes = 4;
+      const outerR = size * 0.72;
+      const innerR = size * 0.28;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / spikes;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    const drawConfettiStreamer = (w, h, phase, fill) => {
+      ctx.beginPath();
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = Math.max(2.4, h * 0.55);
+      ctx.lineCap = 'round';
+      const len = w * 1.9;
+      const wave = Math.sin(phase * 1.6) * 4.5;
+      ctx.moveTo(-len / 2, 0);
+      ctx.bezierCurveTo(-len / 6, -wave, len / 6, wave, len / 2, 0);
+      ctx.stroke();
+    };
 
     const spawnFireworkBurst = (bx, by) => {
       const burstColors = ['#f59e0b', '#f43f5e', '#38bdf8', '#a855f7', '#34d399', '#fbbf24'];
@@ -2857,27 +3080,67 @@ function MainApp() {
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (getSyncedNowMs() < confettiEndTimeRef.current) {
+      const currentFrameMs = getSyncedNowMs();
+      if (currentFrameMs < confettiEndTimeRef.current) {
+        const fadeStart = confettiFadeOutStartRef.current;
+        const fadeEnd = confettiEndTimeRef.current;
+        let confettiAlpha = 1;
+        if (fadeStart > 0 && currentFrameMs >= fadeStart && fadeEnd > fadeStart) {
+          confettiAlpha = Math.max(0, Math.min(1, (fadeEnd - currentFrameMs) / (fadeEnd - fadeStart)));
+        }
+
+        const gust = Math.sin(currentFrameMs * 0.0012) * 0.65;
+
         confettiParticles.forEach((c) => {
           c.y += c.speedY;
           c.oscillation += c.oscSpeed;
-          c.x += c.speedX + Math.sin(c.oscillation) * 1.5;
+          c.tiltAngle += c.tiltSpeed;
+          c.shimmerPhase += 0.12;
+          c.x += c.speedX + gust + Math.sin(c.oscillation) * 1.65;
           c.rotation += c.rotSpeed;
 
-          if (c.y > canvas.height + 20) {
-            c.y = -20;
+          if (c.y > canvas.height + 24 && confettiAlpha > 0.25) {
+            c.y = -24;
             c.x = Math.random() * canvas.width;
           }
 
+          const flipScaleY = Math.cos(c.tiltAngle);
+          const shimmerBoost = Math.max(0, Math.sin(c.shimmerPhase)) * 0.35;
+
           ctx.save();
+          ctx.globalAlpha = confettiAlpha;
           ctx.translate(c.x, c.y);
           ctx.rotate((c.rotation * Math.PI) / 180);
-          ctx.fillStyle = c.color;
-          ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+
+          if (c.shape === 'streamer') {
+            drawConfettiStreamer(c.w, c.h, c.oscillation, c.color);
+          } else if (c.shape === 'star') {
+            ctx.scale(1, Math.max(0.35, Math.abs(flipScaleY)));
+            drawConfettiStar(c.w, c.color);
+          } else if (c.shape === 'circle') {
+            ctx.scale(1, Math.max(0.25, Math.abs(flipScaleY)));
+            ctx.beginPath();
+            ctx.arc(0, 0, c.w * 0.42, 0, Math.PI * 2);
+            ctx.fillStyle = c.color;
+            ctx.fill();
+            if (shimmerBoost > 0.08) {
+              ctx.fillStyle = `rgba(255, 255, 255, ${shimmerBoost})`;
+              ctx.fill();
+            }
+          } else {
+            ctx.scale(1, Math.max(0.2, Math.abs(flipScaleY)));
+            ctx.fillStyle = c.color;
+            ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+            if (shimmerBoost > 0.08) {
+              ctx.fillStyle = `rgba(255, 255, 255, ${shimmerBoost})`;
+              ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+            }
+          }
           ctx.restore();
         });
       } else if (isConfettiActiveRef.current || confettiEndTimeRef.current > 0) {
         confettiEndTimeRef.current = 0;
+        confettiFadeOutStartRef.current = 0;
         resetConfetti();
         if (isConfettiActiveRef.current) {
           setIsConfettiActive(false);
@@ -3191,27 +3454,46 @@ function MainApp() {
   }
 
   return (
-    <div className={`min-h-screen transition-colors duration-500 font-sans relative overflow-x-hidden ${
+    <div className={`h-screen h-dvh overflow-hidden transition-colors duration-500 font-sans relative ${
       isDarkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'
     }`}>
       <style>{`
         html, body {
           background-color: ${isDarkMode ? '#020617' : '#f8fafc'};
-          overscroll-behavior-y: none;
+          overflow: hidden;
+          overscroll-behavior: none;
+          height: 100%;
         }
-        ::-webkit-scrollbar { width: 10px; }
+        .fp-dashboard-scroll {
+          overscroll-behavior-y: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        ::-webkit-scrollbar {
+          width: 10px;
+          height: 10px;
+        }
         ::-webkit-scrollbar-track {
-          background: ${isDarkMode ? '#020617' : '#f1f5f9'};
+          background-color: ${isDarkMode ? '#020617' : '#f1f5f9'};
           border-left: 1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'};
         }
         ::-webkit-scrollbar-thumb {
-          background: ${isDarkMode ? 'linear-gradient(to bottom, #f59e0b, #f43f5e)' : 'linear-gradient(to bottom, #d97706, #e11d48)'};
+          background-color: #f59e0b;
+          background-image: ${isDarkMode
+            ? 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'
+            : 'linear-gradient(180deg, #d97706 0%, #e11d48 100%)'};
           border-radius: 9999px;
           border: 2px solid ${isDarkMode ? '#020617' : '#f1f5f9'};
         }
-        * {
-          scrollbar-width: thin;
-          scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
+        ::-webkit-scrollbar-thumb:hover {
+          background-image: ${isDarkMode
+            ? 'linear-gradient(180deg, #fbbf24 0%, #fb7185 100%)'
+            : 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'};
+        }
+        @supports not selector(::-webkit-scrollbar) {
+          * {
+            scrollbar-width: thin;
+            scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
+          }
         }
         @keyframes fpFadeIn {
           from { opacity: 0; }
@@ -3439,13 +3721,13 @@ function MainApp() {
                   setOpenChimeMenuLocation(next);
                 }}
                 className={`p-2.5 rounded-xl transition flex items-center space-x-2 text-xs font-semibold border ${
-                  isAudioActuallyPlaying
+                  activeTrack !== 'off'
                     ? 'bg-amber-500/10 text-amber-500 border-amber-500/30'
                     : isDarkMode ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'
                 }`}
               >
-                {isAudioActuallyPlaying ? (
-                  <IconVolume className="w-4 h-4 text-amber-500 animate-bounce" />
+                {activeTrack !== 'off' ? (
+                  <IconVolume className={`w-4 h-4 text-amber-500 ${isAudioActuallyPlaying ? 'animate-bounce' : ''}`} />
                 ) : (
                   <IconVolumeOff className="w-4 h-4" />
                 )}
@@ -3784,9 +4066,11 @@ function MainApp() {
       </nav>
 
       <main
+        ref={dashboardScrollRef}
         style={{ paddingTop: `${navHeight + 24}px` }}
-        className="max-w-7xl mx-auto px-4 lg:px-8 pb-8 space-y-10"
+        className="fp-dashboard-scroll h-full overflow-y-auto overflow-x-hidden relative z-10"
       >
+        <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-8 space-y-10">
         {/* Spotlight Banner */}
         {heroEvent && (
           <section className={`relative rounded-3xl overflow-hidden p-6 sm:p-10 border border-amber-500/20 shadow-2xl bg-gradient-to-br ${heroEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white transition-all duration-500`}>
@@ -3939,6 +4223,7 @@ function MainApp() {
             })
           )}
         </section>
+        </div>
       </main>
 
       {/* Fullscreen Modal View */}
@@ -4004,8 +4289,8 @@ function MainApp() {
                 }}
                 className="px-2.5 py-1.5 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition shadow-lg"
               >
-                {isAudioActuallyPlaying ? (
-                  <IconVolume className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 animate-bounce" />
+                {activeTrack !== 'off' ? (
+                  <IconVolume className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 ${isAudioActuallyPlaying ? 'animate-bounce' : ''}`} />
                 ) : (
                   <IconVolumeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 )}
@@ -4110,6 +4395,13 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
+      {!fullscreenEvent && (
+        <MobileScrollWheel
+          isDarkMode={isDarkMode}
+          navHeight={navHeight}
+          scrollContainerRef={dashboardScrollRef}
+        />
+      )}
     </div>
   );
 }
