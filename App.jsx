@@ -879,6 +879,17 @@ const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
 
 const TIME_SERVER_ENDPOINTS = [
   {
+    url: 'https://www.cloudflare.com/cdn-cgi/trace',
+    isText: true,
+    parse: (text) => {
+      const match = String(text).match(/^ts=([0-9]+(?:\.[0-9]+)?)/m);
+      if (!match) return null;
+      const sec = parseFloat(match[1]);
+      if (!Number.isFinite(sec) || sec <= 0) return null;
+      return { serverMs: sec * 1000, hasSubSecond: match[1].includes('.') };
+    }
+  },
+  {
     url: 'https://time.now/developer/api/timezone/Etc/UTC',
     parse: (data) => {
       if (data?.datetime) {
@@ -936,22 +947,20 @@ const syncWithTimeServers = async () => {
             return false;
           }
           if (!res.ok) break;
-          const data = await res.json();
+          const payload = endpoint.isText ? await res.text() : await res.json();
           const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
           const wallEnd = Date.now();
-          const parsed = endpoint.parse(data);
+          const parsed = endpoint.parse(payload);
 
           if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
             const rtt = Math.max(0, t1 - t0);
             const estimatedLocalAtResponse = wallStart + (wallEnd - wallStart) / 2;
-            // Whole-second APIs truncate milliseconds (0..999ms behind true time); add 500ms midpoint correction
             const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
             const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
 
             if (!bestSample || rtt < bestSample.rtt) {
               bestSample = { rtt, offset };
             }
-            // Stop early if we got a fast sub-120ms ping
             if (rtt <= 120) break;
           } else {
             break;
@@ -966,7 +975,6 @@ const syncWithTimeServers = async () => {
         if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
           return false;
         }
-        // Ignore tiny sub-80ms jitter if local system clock is already accurate
         serverClockOffsetMs = Math.abs(bestSample.offset) < 80 ? 0 : bestSample.offset;
         return true;
       }
@@ -1951,116 +1959,174 @@ const ToastPortal = React.memo(({ message }) => {
   );
 });
 
-const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContainerRef }) => {
+const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContainerRef, isFullscreen = false }) => {
   const [scrollState, setScrollState] = useState({
     progress: 0,
     thumbRatio: 0.25,
-    overscrollOffset: 0,
     isScrollable: false,
     isActive: false
   });
-  const hideTimerRef = useRef(null);
+  const trackRef = useRef(null);
+  const isDraggingRef = useRef(false);
 
   useEffect(() => {
-    const el = scrollContainerRef?.current;
-    if (!el) return;
+    let cleanupFns = [];
+    let pollTimer = null;
 
-    const updateMetrics = (showActive = false) => {
-      const scrollTop = el.scrollTop || 0;
-      const clientHeight = el.clientHeight || 0;
-      const scrollHeight = el.scrollHeight || 0;
-      const maxScroll = scrollHeight - clientHeight;
+    const attachToElement = (el) => {
+      const updateMetrics = () => {
+        if (!el || !document.body.contains(el)) return;
+        const scrollTop = el.scrollTop || 0;
+        const clientHeight = el.clientHeight || 0;
+        const scrollHeight = el.scrollHeight || 0;
+        const maxScroll = scrollHeight - clientHeight;
 
-      if (maxScroll <= 12) {
-        setScrollState((prev) =>
-          prev.isScrollable ? { ...prev, isScrollable: false, isActive: false } : prev
-        );
-        return;
+        if (maxScroll <= 2) {
+          setScrollState((prev) =>
+            prev.isScrollable ? { ...prev, isScrollable: false, isActive: false } : prev
+          );
+          return;
+        }
+
+        const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
+        const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
+
+        const overscroll = scrollTop < 0 ? scrollTop : scrollTop > maxScroll ? scrollTop - maxScroll : 0;
+        const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
+        const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
+
+        setScrollState((prev) => ({
+          progress,
+          thumbRatio: thumbHeightPercent / 100,
+          isScrollable: true,
+          isActive: isDraggingRef.current || prev.isActive
+        }));
+      };
+
+      updateMetrics();
+      const rafId = requestAnimationFrame(updateMetrics);
+      const settleTimer1 = setTimeout(updateMetrics, 120);
+      const settleTimer2 = setTimeout(updateMetrics, 400);
+
+      el.addEventListener('scroll', updateMetrics, { passive: true });
+      el.addEventListener('wheel', updateMetrics, { passive: true });
+      window.addEventListener('resize', updateMetrics, { passive: true });
+
+      let ro;
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(updateMetrics);
+        ro.observe(el);
+        Array.from(el.children).forEach((child) => ro.observe(child));
       }
 
-      const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
-      const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
-
-      // iOS-style rubber-band compression when pulling past top or bottom bounds
-      const overscroll = scrollTop < 0 ? scrollTop : scrollTop > maxScroll ? scrollTop - maxScroll : 0;
-      const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
-      const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
-      const maxTopPercent = 100 - thumbHeightPercent;
-      const thumbTopPercent =
-        overscroll < 0
-          ? 0
-          : overscroll > 0
-          ? maxTopPercent
-          : progress * maxTopPercent;
-
-      setScrollState((prev) => ({
-        progress,
-        thumbRatio: thumbHeightPercent / 100,
-        overscrollOffset: overscroll,
-        isScrollable: true,
-        isActive: showActive ? true : prev.isActive
-      }));
-
-      if (showActive) {
-        if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = setTimeout(() => {
-          setScrollState((prev) => ({ ...prev, isActive: false }));
-        }, 600);
+      let mo;
+      if (typeof MutationObserver !== 'undefined') {
+        mo = new MutationObserver(() => {
+          if (ro) {
+            Array.from(el.children).forEach((child) => ro.observe(child));
+          }
+          updateMetrics();
+        });
+        mo.observe(el, { childList: true, subtree: true, attributes: true });
       }
+
+      cleanupFns.push(() => {
+        cancelAnimationFrame(rafId);
+        clearTimeout(settleTimer1);
+        clearTimeout(settleTimer2);
+        el.removeEventListener('scroll', updateMetrics);
+        el.removeEventListener('wheel', updateMetrics);
+        window.removeEventListener('resize', updateMetrics);
+        if (ro) ro.disconnect();
+        if (mo) mo.disconnect();
+      });
     };
 
-    const handleScroll = () => updateMetrics(true);
-    const handleResize = () => updateMetrics(false);
-
-    updateMetrics(false);
-    el.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleResize, { passive: true });
-
-    let ro;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => updateMetrics(false));
-      ro.observe(el);
+    if (scrollContainerRef?.current) {
+      attachToElement(scrollContainerRef.current);
+    } else {
+      pollTimer = setInterval(() => {
+        if (scrollContainerRef?.current) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          attachToElement(scrollContainerRef.current);
+        }
+      }, 30);
     }
 
     return () => {
-      el.removeEventListener('scroll', handleScroll);
-      window.removeEventListener('resize', handleResize);
-      if (ro) ro.disconnect();
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      if (pollTimer) clearInterval(pollTimer);
+      cleanupFns.forEach((fn) => fn());
     };
+  }, [scrollContainerRef, isFullscreen]);
+
+  const scrollToClientY = useCallback((clientY) => {
+    const el = scrollContainerRef?.current;
+    const track = trackRef.current;
+    if (!el || !track) return;
+    const rect = track.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    el.scrollTop = ratio * maxScroll;
   }, [scrollContainerRef]);
+
+  useEffect(() => {
+    const handlePointerMove = (e) => {
+      if (!isDraggingRef.current) return;
+      scrollToClientY(e.clientY);
+    };
+    const handlePointerUp = () => {
+      if (!isDraggingRef.current) return;
+      isDraggingRef.current = false;
+      setScrollState((prev) => ({ ...prev, isActive: false }));
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [scrollToClientY]);
 
   if (!scrollState.isScrollable || typeof document === 'undefined') return null;
 
-  const topOffset = navHeight + 6;
+  const topOffset = isFullscreen ? 54 : navHeight + 6;
   const bottomOffset = 8;
   const thumbHeightPercent = scrollState.thumbRatio * 100;
   const thumbTopPercent = scrollState.progress * (100 - thumbHeightPercent);
 
   return ReactDOM.createPortal(
     <div
+      ref={trackRef}
       aria-hidden="true"
-      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: 35 }}
-      className={`md:hidden fixed right-0 rounded-l-full pointer-events-none transition-[width,box-shadow] duration-200 opacity-100 ${
+      onPointerDown={(e) => {
+        e.preventDefault();
+        isDraggingRef.current = true;
+        setScrollState((prev) => ({ ...prev, isActive: true }));
+        scrollToClientY(e.clientY);
+      }}
+      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: isFullscreen ? 130 : 35 }}
+      className={`fixed right-0 rounded-l-full cursor-pointer select-none touch-none opacity-100 transition-[width] duration-150 ${
         scrollState.isActive ? 'w-3.5' : 'w-3'
       } ${
-        isDarkMode
-          ? 'bg-slate-950 border-y border-l border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
-          : 'bg-slate-200 border-y border-l border-amber-500/60 shadow-[0_0_10px_rgba(217,119,6,0.25)]'
+        isDarkMode || isFullscreen
+          ? 'bg-slate-950/90 border-y border-l border-amber-500/40'
+          : 'bg-slate-900/85 border-y border-l border-amber-500/50'
       }`}
     >
       <div
         style={{
           height: `${thumbHeightPercent}%`,
           top: `${thumbTopPercent}%`,
-          backgroundImage: isDarkMode
-            ? 'linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #f43f5e 100%)'
-            : 'linear-gradient(180deg, #f59e0b 0%, #d97706 45%, #e11d48 100%)',
+          backgroundImage: 'linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #f43f5e 100%)',
           boxShadow: scrollState.isActive
             ? '0 0 12px rgba(245, 158, 11, 0.9)'
-            : '0 0 8px rgba(245, 158, 11, 0.7)'
+            : '0 0 8px rgba(245, 158, 11, 0.65)'
         }}
-        className="absolute inset-x-[1.5px] rounded-full transition-[top,height,box-shadow] duration-75 ease-out"
+        className="absolute inset-x-[1.5px] rounded-full pointer-events-none"
       />
     </div>,
     document.body
@@ -2386,6 +2452,8 @@ function MainApp() {
   targetTimeModeRef.current = targetTimeMode;
   const isDarkModeRef = useRef(isDarkMode);
   isDarkModeRef.current = isDarkMode;
+  const isFullscreenRef = useRef(false);
+  isFullscreenRef.current = Boolean(fullscreenEventId);
   const effectiveFxModeRef = useRef('snow');
   const dismissedHolidayWindowRef = useRef(null);
   const canvasRef = useRef(null);
@@ -2394,6 +2462,7 @@ function MainApp() {
   const fsChimeMenuRef = useRef(null);
   const navBarRef = useRef(null);
   const dashboardScrollRef = useRef(null);
+  const fullscreenScrollRef = useRef(null);
   const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
@@ -2808,6 +2877,7 @@ function MainApp() {
     let prevDrawMode = null;
     let modeAlpha = activeDrawMode === 'off' ? 0 : 1;
     let prevModeAlpha = 0;
+    let snowLightBlend = (isDarkModeRef.current || isFullscreenRef.current) ? 1 : 0;
 
     const initWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const initHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
@@ -3180,105 +3250,98 @@ function MainApp() {
               ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
             }
           }
+
           ctx.restore();
         });
-      } else if (isConfettiActiveRef.current || confettiEndTimeRef.current > 0) {
-        confettiEndTimeRef.current = 0;
-        confettiFadeOutStartRef.current = 0;
-        resetConfetti();
-        if (isConfettiActiveRef.current) {
-          setIsConfettiActive(false);
-        }
       }
 
       const targetMode = effectiveFxModeRef.current;
       if (targetMode !== activeDrawMode) {
-        if (targetMode === 'off') {
-          if (activeDrawMode !== 'off' && modeAlpha > 0.01) {
-            prevDrawMode = activeDrawMode;
-            prevModeAlpha = modeAlpha;
-          }
-          activeDrawMode = 'off';
-          modeAlpha = 0;
-        } else {
-          if (activeDrawMode !== 'off' && modeAlpha > 0.01) {
-            prevDrawMode = activeDrawMode;
-            prevModeAlpha = modeAlpha;
-          }
-          activeDrawMode = targetMode;
-          modeAlpha = 0;
+        if (activeDrawMode !== 'off' && modeAlpha > 0.05) {
+          prevDrawMode = activeDrawMode;
+          prevModeAlpha = modeAlpha;
         }
+        activeDrawMode = targetMode;
+        modeAlpha = targetMode === 'off' ? 0 : 0.01;
       }
 
-      const fadeStep = 0.045;
       if (activeDrawMode !== 'off' && modeAlpha < 1) {
-        modeAlpha = Math.min(1, modeAlpha + fadeStep);
+        modeAlpha = Math.min(1, modeAlpha + 0.035);
       }
-      if (prevDrawMode && prevModeAlpha > 0) {
-        prevModeAlpha = Math.max(0, prevModeAlpha - fadeStep);
-        if (prevModeAlpha <= 0) {
+      if (prevDrawMode) {
+        prevModeAlpha = Math.max(0, prevModeAlpha - 0.04);
+        if (prevModeAlpha === 0) {
           prevDrawMode = null;
         }
       }
 
-      const drawParticleForMode = (mode, p, idx, t, alpha) => {
-        if (!mode || mode === 'off' || alpha <= 0.005) return;
+      const targetSnowBlend = (isDarkModeRef.current || isFullscreenRef.current) ? 1 : 0;
+      if (Math.abs(targetSnowBlend - snowLightBlend) > 0.001) {
+        snowLightBlend += (targetSnowBlend - snowLightBlend) * 0.04;
+      } else {
+        snowLightBlend = targetSnowBlend;
+      }
+
+      const drawParticleForMode = (mode, p, idx, t, alphaMul) => {
         ctx.save();
-        ctx.globalAlpha = alpha;
+        ctx.globalAlpha = alphaMul;
 
         if (mode === 'hearts') {
-          const pulse = 1 + Math.sin(p.phase * 1.4) * 0.14;
-          const heartColors = ['#fb7185', '#f472b6', '#fda4af'];
-          drawHeart(p.x, p.y, 9 + p.radius, pulse, pulse, heartColors[p.colorIndex]);
+          const heartColors = ['#f43f5e', '#ec4899', '#fb7185'];
+          const pulse = 1 + Math.sin(p.phase * 2) * 0.1;
+          drawHeart(p.x, p.y, 13 + p.radius * 3, pulse, pulse, heartColors[p.colorIndex]);
         } else if (mode === 'leaves') {
-          const leafColors = ['#f59e0b', '#e11d48', '#ea580c'];
-          drawLeaf(p.x, p.y, 6 + p.radius * 1.2, p.rotation, leafColors[p.colorIndex]);
+          const leafColors = ['#d97706', '#ea580c', '#b91c1c'];
+          drawLeaf(p.x, p.y, 7 + p.radius * 1.8, p.rotation, leafColors[p.colorIndex]);
         } else if (mode === 'fireworks') {
+          const rocketColors = ['#fbbf24', '#f43f5e', '#38bdf8'];
           ctx.beginPath();
-          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
-          ctx.fillStyle = '#fbbf24';
+          ctx.arc(p.x, p.y, p.radius + 1.2, 0, Math.PI * 2);
+          ctx.fillStyle = rocketColors[p.colorIndex];
           ctx.fill();
         } else if (mode === 'embers') {
-          const flicker = 0.78 + Math.sin(p.phase * 2.2) * 0.22;
-          const r = (9 + p.radius * 2) * flicker;
-          const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r);
-          grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-          grad.addColorStop(0.45, 'rgba(251, 146, 60, 0.65)');
-          grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          const emberColors = ['#f59e0b', '#fb923c', '#ef4444'];
+          const glowR = (p.radius + 2.5) * 2.4;
+          const grad = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, glowR);
+          grad.addColorStop(0, emberColors[p.colorIndex]);
+          grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
           ctx.beginPath();
-          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, glowR, 0, Math.PI * 2);
           ctx.fillStyle = grad;
           ctx.fill();
         } else if (mode === 'petals') {
-          const petalColors = ['#fbcfe8', '#fdf2f8', '#f9a8d4'];
-          drawPetal(p.x, p.y, 5.5 + p.radius, p.rotation, Math.cos(p.flip), petalColors[p.colorIndex]);
+          const petalColors = ['#fbcfe8', '#f9a8d4', '#fdf2f8'];
+          drawPetal(p.x, p.y, 6.5 + p.radius * 1.5, p.rotation, Math.cos(p.flip), petalColors[p.colorIndex]);
         } else if (mode === 'spooky') {
-          if (idx % 2 === 0) {
-            drawBat(p.x, p.y, p.phase * 3.2, idx % 4 === 0 ? '#c084fc' : '#fb923c');
+          if (idx % 3 === 0) {
+            drawBat(p.x, p.y, p.phase * 2.6, '#1e1b4b');
           } else {
-            const wispR = 14 + p.radius * 3;
-            const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, wispR);
-            grad.addColorStop(0, idx % 3 === 0 ? 'rgba(168, 85, 247, 0.45)' : 'rgba(249, 115, 22, 0.35)');
-            grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+            const mistColors = ['rgba(168, 85, 247, 0.22)', 'rgba(249, 115, 22, 0.2)', 'rgba(139, 92, 246, 0.22)'];
             ctx.beginPath();
-            ctx.arc(p.x, p.y, wispR, 0, Math.PI * 2);
-            ctx.fillStyle = grad;
+            ctx.arc(p.x, p.y, p.radius * 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = mistColors[p.colorIndex];
             ctx.fill();
           }
         } else if (mode === 'shamrocks') {
-          const twinkle = Math.abs(Math.sin(p.phase));
-          const shamrockColors = ['#34d399', '#10b981', '#fbbf24'];
-          drawShamrockSparkle(p.x, p.y, 7 + p.radius * 1.4, p.rotation, twinkle, shamrockColors[p.colorIndex]);
+          const twinkle = 0.45 + Math.sin(p.phase * 2.2) * 0.5;
+          drawShamrockSparkle(p.x, p.y, 9 + p.radius * 2, p.rotation, twinkle, '#10b981');
         } else if (mode === 'poppies') {
-          drawPoppy(p.x, p.y, 5.5 + p.radius, p.rotation, p.colorIndex === 2 ? '#e11d48' : '#ef4444');
+          drawPoppy(p.x, p.y, 6.5 + p.radius * 1.4, p.rotation, '#dc2626');
         } else if (mode === 'stars') {
+          const twinkle = 0.55 + Math.sin(p.phase * 2) * 0.45;
+          ctx.save();
+          ctx.globalAlpha *= twinkle;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.75)';
+          ctx.arc(p.x, p.y, p.radius + 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = isDarkModeRef.current ? 'rgba(251, 191, 36, 0.92)' : 'rgba(217, 119, 6, 0.85)';
           ctx.fill();
+          ctx.restore();
         } else {
-          const flakeFill = isDarkModeRef.current ? 'rgba(255, 255, 255, 0.88)' : 'rgba(30, 41, 59, 0.78)';
-          drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, flakeFill);
+          const r = Math.round(30 + (255 - 30) * snowLightBlend);
+          const g = Math.round(41 + (255 - 41) * snowLightBlend);
+          const b = Math.round(59 + (255 - 59) * snowLightBlend);
+          const a = (0.78 + (0.88 - 0.78) * snowLightBlend).toFixed(3);
+          drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, `rgba(${r}, ${g}, ${b}, ${a})`);
         }
 
         ctx.restore();
@@ -3519,48 +3582,13 @@ function MainApp() {
         .fp-dashboard-scroll {
           overscroll-behavior-y: auto;
           -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
         }
-        @media (max-width: 767px) {
-          .fp-dashboard-scroll {
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-          }
-          .fp-dashboard-scroll::-webkit-scrollbar {
-            display: none;
-            width: 0;
-            height: 0;
-          }
-        }
-        @media (min-width: 768px) {
-          .fp-dashboard-scroll::-webkit-scrollbar {
-            width: 10px;
-            height: 10px;
-          }
-          .fp-dashboard-scroll::-webkit-scrollbar-track {
-            background-color: ${isDarkMode ? '#020617' : '#f1f5f9'};
-            border-left: 1px solid ${isDarkMode ? '#1e293b' : '#e2e8f0'};
-          }
-          .fp-dashboard-scroll::-webkit-scrollbar-thumb {
-            background-color: #f59e0b;
-            background-image: ${isDarkMode
-              ? 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'
-              : 'linear-gradient(180deg, #d97706 0%, #e11d48 100%)'};
-            border-radius: 9999px;
-            border: 2px solid ${isDarkMode ? '#020617' : '#f1f5f9'};
-          }
-          .fp-dashboard-scroll::-webkit-scrollbar-thumb:hover {
-            background-image: ${isDarkMode
-              ? 'linear-gradient(180deg, #fbbf24 0%, #fb7185 100%)'
-              : 'linear-gradient(180deg, #f59e0b 0%, #f43f5e 100%)'};
-          }
-        }
-        @supports not selector(::-webkit-scrollbar) {
-          @media (min-width: 768px) {
-            .fp-dashboard-scroll {
-              scrollbar-width: thin;
-              scrollbar-color: ${isDarkMode ? '#f59e0b #020617' : '#d97706 #f1f5f9'};
-            }
-          }
+        .fp-dashboard-scroll::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
         }
         @keyframes fpFadeIn {
           from { opacity: 0; }
@@ -4296,11 +4324,12 @@ function MainApp() {
       {/* Fullscreen Modal View */}
       {fullscreenEvent && fullscreenTime && (
         <div
+          ref={fullscreenScrollRef}
           onCopy={handleBlockClipboard}
           onCut={handleBlockClipboard}
           onPaste={handleBlockClipboard}
           onContextMenu={handleBlockClipboard}
-          className={`fs-modal-root select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${fullscreenEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto overflow-x-hidden ${
+          className={`fs-modal-root fp-dashboard-scroll select-none fixed inset-0 z-[100] flex flex-col items-center justify-between px-4 py-3 sm:p-6 bg-gradient-to-br ${fullscreenEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-y-auto overflow-x-hidden ${
             isExitingFullscreen ? 'animate-fullscreen-out' : 'animate-fullscreen-in'
           }`}
         >
@@ -4462,8 +4491,17 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
-      {!fullscreenEvent && (
+      {fullscreenEvent ? (
         <MobileScrollWheel
+          key={`fs-${fullscreenEvent.id}`}
+          isDarkMode={true}
+          navHeight={navHeight}
+          scrollContainerRef={fullscreenScrollRef}
+          isFullscreen={true}
+        />
+      ) : (
+        <MobileScrollWheel
+          key="dashboard"
           isDarkMode={isDarkMode}
           navHeight={navHeight}
           scrollContainerRef={dashboardScrollRef}
