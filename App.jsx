@@ -4491,15 +4491,7 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
-      {fullscreenEvent ? (
-        <MobileScrollWheel
-          key={`fs-${fullscreenEvent.id}`}
-          isDarkMode={true}
-          navHeight={navHeight}
-          scrollContainerRef={fullscreenScrollRef}
-          isFullscreen={true}
-        />
-      ) : (
+      {!fullscreenEvent && (
         <MobileScrollWheel
           key="dashboard"
           isDarkMode={isDarkMode}
