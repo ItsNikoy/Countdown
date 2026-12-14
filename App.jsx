@@ -390,14 +390,15 @@ const getInfiniteLunarNewYear = (year) => {
 };
 
 const getInfiniteDiwali = (year) => {
-  // Search lunations around autumn/early winter (IST = UTC+5:30) with a broad window
+  // Search lunations around autumn/early winter aligned to evening Pradosh/sunset Amavasya in IST (UTC+5:30)
   const kApprox = Math.round((year + 0.82 - 2000) * 12.3685);
   for (let dk = -2; dk <= 2; dk++) {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
-    const istDate = new Date(nm.getTime() + 5.5 * 3600000);
-    const m = istDate.getUTCMonth();
-    const d = istDate.getUTCDate();
-    if (istDate.getUTCFullYear() === year && ((m === 9 && d >= 10) || m === 10 || (m === 11 && d <= 5))) {
+    // Shift by -6h before converting to IST so early-morning New Moons map to the evening Amavasya observance
+    const istSunsetAligned = new Date(nm.getTime() - 0.5 * 3600000);
+    const m = istSunsetAligned.getUTCMonth();
+    const d = istSunsetAligned.getUTCDate();
+    if (istSunsetAligned.getUTCFullYear() === year && ((m === 9 && d >= 10) || m === 10 || (m === 11 && d <= 5))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
   }
@@ -872,10 +873,32 @@ const computeCountdown = (eventObj, now, targetTimeMode) => {
 };
 
 let serverClockOffsetMs = 0;
+let syncedBaseEpochMs = Date.now();
+let syncedBasePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
 let isTimeSyncInFlight = false;
 let timeSyncGeneration = 0;
 
-const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
+const setSyncedClockBaseline = (offsetMs) => {
+  serverClockOffsetMs = offsetMs;
+  syncedBaseEpochMs = Date.now() + offsetMs;
+  syncedBasePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
+};
+
+const getSyncedNowMs = () => {
+  if (typeof performance !== 'undefined') {
+    const elapsedPerf = performance.now() - syncedBasePerfMs;
+    const expectedEpoch = syncedBaseEpochMs + elapsedPerf;
+    const currentWallEpoch = Date.now() + serverClockOffsetMs;
+    // Re-anchor only if device woke from deep sleep (> 2.5s divergence between wall clock and monotonic clock)
+    if (Math.abs(currentWallEpoch - expectedEpoch) > 2500) {
+      syncedBaseEpochMs = currentWallEpoch;
+      syncedBasePerfMs = performance.now();
+      return currentWallEpoch;
+    }
+    return expectedEpoch;
+  }
+  return Date.now() + serverClockOffsetMs;
+};
 
 const TIME_SERVER_ENDPOINTS = [
   {
@@ -918,66 +941,74 @@ const TIME_SERVER_ENDPOINTS = [
 const syncWithTimeServers = async () => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     timeSyncGeneration += 1;
-    serverClockOffsetMs = 0;
+    setSyncedClockBaseline(0);
     return false;
   }
   if (isTimeSyncInFlight) return false;
   isTimeSyncInFlight = true;
   const requestGen = ++timeSyncGeneration;
 
-  try {
-    for (const endpoint of TIME_SERVER_ENDPOINTS) {
-      let bestSample = null;
+  const probeEndpoint = async (endpoint) => {
+    let best = null;
+    // Warm up connection once, then take up to 2 tight samples
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return null;
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 1200) : null;
+      try {
+        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const wallStart = Date.now();
+        const res = await fetch(endpoint.url, {
+          cache: 'no-store',
+          signal: controller ? controller.signal : undefined
+        });
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!res.ok) break;
+        const payload = endpoint.isText ? await res.text() : await res.json();
+        const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const parsed = endpoint.parse(payload);
 
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-          return false;
-        }
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), 3000) : null;
-        try {
-          const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          const wallStart = Date.now();
-          const res = await fetch(endpoint.url, {
-            cache: 'no-store',
-            signal: controller ? controller.signal : undefined
-          });
-          if (timeoutId) clearTimeout(timeoutId);
-          if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-            return false;
+        if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
+          const rtt = Math.max(0, t1 - t0);
+          // Skip warmup sample (attempt 0) if RTT is high due to DNS/TLS handshake on Wi-Fi
+          if (attempt === 0 && rtt > 180) continue;
+          // Reject congested Wi-Fi samples (> 350ms RTT) so network lag never delays the clock
+          if (rtt > 350) continue;
+
+          const estimatedLocalAtResponse = wallStart + rtt / 2;
+          const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
+          const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
+
+          if (!best || rtt < best.rtt) {
+            best = { rtt, offset };
           }
-          if (!res.ok) break;
-          const payload = endpoint.isText ? await res.text() : await res.json();
-          const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          const wallEnd = Date.now();
-          const parsed = endpoint.parse(payload);
-
-          if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
-            const rtt = Math.max(0, t1 - t0);
-            const estimatedLocalAtResponse = wallStart + (wallEnd - wallStart) / 2;
-            const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
-            const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
-
-            if (!bestSample || rtt < bestSample.rtt) {
-              bestSample = { rtt, offset };
-            }
-            if (rtt <= 120) break;
-          } else {
-            break;
-          }
-        } catch (e) {
-          if (timeoutId) clearTimeout(timeoutId);
+          if (rtt <= 90) break;
+        } else {
           break;
         }
+      } catch (e) {
+        if (timeoutId) clearTimeout(timeoutId);
+        break;
       }
+    }
+    return best;
+  };
 
-      if (bestSample) {
-        if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-          return false;
-        }
-        serverClockOffsetMs = Math.abs(bestSample.offset) < 80 ? 0 : bestSample.offset;
-        return true;
-      }
+  try {
+    const results = await Promise.all(TIME_SERVER_ENDPOINTS.map((ep) => probeEndpoint(ep)));
+    if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      return false;
+    }
+
+    const validSamples = results.filter(Boolean).sort((a, b) => a.rtt - b.rtt);
+    if (validSamples.length > 0) {
+      const fastest = validSamples[0];
+      // Ignore sub-250ms network jitter so local clock stays steady unless genuinely drifted
+      const cleanOffset = Math.abs(fastest.offset) < 250 ? 0 : fastest.offset;
+      setSyncedClockBaseline(cleanOffset);
+      return true;
     }
 
     return false;
@@ -1695,8 +1726,10 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
           if (songStepRef.current !== expectedStep) {
             songStepRef.current = expectedStep;
-            const exactNoteStartTime = Math.max(ctx.currentTime, ctx.currentTime - (msIntoSecond / 1000));
-            scheduleVoice(523.25, exactNoteStartTime, 0.75, 0.18, false);
+            // Only strike if we are right on the second boundary (< 140ms) so late tab-switches never sound off-beat
+            if (msIntoSecond < 140) {
+              scheduleVoice(523.25, ctx.currentTime + 0.015, 0.75, 0.18, false);
+            }
           }
           return;
         }
@@ -1843,7 +1876,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       } else {
         setIsAudioActuallyPlaying(false);
       }
-    }, 100);
+    }, activeTrack === 'off' ? 2000 : 120);
 
     document.addEventListener('visibilitychange', keepAudioAlive);
     window.addEventListener('focus', keepAudioAlive);
@@ -1972,9 +2005,10 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
   useEffect(() => {
     let cleanupFns = [];
     let pollTimer = null;
+    let scrollGlowTimer = null;
 
     const attachToElement = (el) => {
-      const updateMetrics = () => {
+      const updateMetrics = (fromScroll = false) => {
         if (!el || !document.body.contains(el)) return;
         const scrollTop = el.scrollTop || 0;
         const clientHeight = el.clientHeight || 0;
@@ -1995,37 +2029,59 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
         const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
         const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
 
+        if (fromScroll) {
+          if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
+          scrollGlowTimer = setTimeout(() => {
+            if (!isDraggingRef.current) {
+              setScrollState((prev) => (prev.isActive ? { ...prev, isActive: false } : prev));
+            }
+          }, 180);
+        }
+
         setScrollState((prev) => ({
           progress,
           thumbRatio: thumbHeightPercent / 100,
           isScrollable: true,
-          isActive: isDraggingRef.current || prev.isActive
+          isActive: isDraggingRef.current || fromScroll || prev.isActive
         }));
       };
 
-      updateMetrics();
-      const rafId = requestAnimationFrame(updateMetrics);
-      const settleTimer1 = setTimeout(updateMetrics, 120);
-      const settleTimer2 = setTimeout(updateMetrics, 400);
+      const onScroll = () => updateMetrics(true);
+      const onMeasure = () => updateMetrics(false);
 
-      el.addEventListener('scroll', updateMetrics, { passive: true });
-      el.addEventListener('wheel', updateMetrics, { passive: true });
-      window.addEventListener('resize', updateMetrics, { passive: true });
+      onMeasure();
+      const rafId = requestAnimationFrame(onMeasure);
+      const settleTimer1 = setTimeout(onMeasure, 120);
+      const settleTimer2 = setTimeout(onMeasure, 400);
 
+      el.addEventListener('scroll', onScroll, { passive: true });
+      el.addEventListener('wheel', onMeasure, { passive: true });
+      window.addEventListener('resize', onMeasure, { passive: true });
+
+      const observedNodes = new WeakSet();
       let ro;
       if (typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(updateMetrics);
+        ro = new ResizeObserver(onMeasure);
         ro.observe(el);
-        Array.from(el.children).forEach((child) => ro.observe(child));
+        observedNodes.add(el);
+        Array.from(el.children).forEach((child) => {
+          ro.observe(child);
+          observedNodes.add(child);
+        });
       }
 
       let mo;
       if (typeof MutationObserver !== 'undefined') {
         mo = new MutationObserver(() => {
           if (ro) {
-            Array.from(el.children).forEach((child) => ro.observe(child));
+            Array.from(el.children).forEach((child) => {
+              if (!observedNodes.has(child)) {
+                ro.observe(child);
+                observedNodes.add(child);
+              }
+            });
           }
-          updateMetrics();
+          onMeasure();
         });
         mo.observe(el, { childList: true, subtree: true, attributes: true });
       }
@@ -2034,9 +2090,10 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
         cancelAnimationFrame(rafId);
         clearTimeout(settleTimer1);
         clearTimeout(settleTimer2);
-        el.removeEventListener('scroll', updateMetrics);
-        el.removeEventListener('wheel', updateMetrics);
-        window.removeEventListener('resize', updateMetrics);
+        if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
+        el.removeEventListener('scroll', onScroll);
+        el.removeEventListener('wheel', onMeasure);
+        window.removeEventListener('resize', onMeasure);
         if (ro) ro.disconnect();
         if (mo) mo.disconnect();
       });
@@ -2282,10 +2339,10 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl p-6 backdrop-blur-md border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group ${
+      className={`relative overflow-hidden rounded-3xl p-6 border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group ${
         isDarkMode
-          ? 'bg-slate-900/75 border-white/15 hover:border-amber-400/50 text-slate-100'
-          : 'bg-white/85 border-slate-200/90 hover:border-amber-500/50 text-slate-800'
+          ? 'bg-slate-900/90 border-white/15 hover:border-amber-400/50 text-slate-100'
+          : 'bg-white/95 border-slate-200/90 hover:border-amber-500/50 text-slate-800'
       }`}
     >
       <div
@@ -2498,20 +2555,32 @@ function MainApp() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
+  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+
+  const sortedCatalog = useMemo(() => {
+    const refDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
+    return [...HOLIDAY_CATALOG].sort((a, b) => {
+      if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
+      const baseA = getDynamicHolidayDateForYear(a, refDate.getFullYear());
+      const baseB = getDynamicHolidayDateForYear(b, refDate.getFullYear());
+      const aIsToday = refDate.getMonth() === baseA.getMonth() && refDate.getDate() === baseA.getDate();
+      const bIsToday = refDate.getMonth() === baseB.getMonth() && refDate.getDate() === baseB.getDate();
+      if (aIsToday && !bIsToday) return -1;
+      if (!aIsToday && bIsToday) return 1;
+      const diffA = getNextTargetDate(a, refDate, targetTimeMode) - refDate;
+      const diffB = getNextTargetDate(b, refDate, targetTimeMode) - refDate;
+      return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
+    });
+  }, [dayKey, now.getHours(), targetTimeMode, sortOrder]);
+
   const spotlightDefaultTrack = useMemo(() => {
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
       const d = getDynamicHolidayDateForYear(e, now.getFullYear());
       return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
     });
     if (todayEvent) return todayEvent.defaultTrack || 'ambient';
-    const sorted = [...HOLIDAY_CATALOG].sort((a, b) => {
-      if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
-      const diffA = getNextTargetDate(a, now, targetTimeMode) - now;
-      const diffB = getNextTargetDate(b, now, targetTimeMode) - now;
-      return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
-    });
-    return sorted[0]?.defaultTrack || 'ambient';
-  }, [now, targetTimeMode, sortOrder]);
+    return sortedCatalog[0]?.defaultTrack || 'ambient';
+  }, [dayKey, sortedCatalog]);
 
   const {
     activeTrack,
@@ -2554,7 +2623,7 @@ function MainApp() {
         const activeWindow = HOLIDAY_CATALOG.find((ev) => {
           const base = getDynamicHolidayDateForYear(ev, curNow.getFullYear());
           if (curNow.getMonth() !== base.getMonth() || curNow.getDate() !== base.getDate()) return false;
-          const startHour = curMode === 'PM' ? 12 : 0;
+          const startHour = ev.isDST ? 2 : curMode === 'PM' ? 12 : 0;
           return curNow.getHours() >= startHour && curNow.getHours() < 15;
         });
         if (activeWindow) {
@@ -2572,13 +2641,66 @@ function MainApp() {
     });
   }, [triggerToast]);
 
+  const filteredEvents = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return sortedCatalog.filter((item) => {
+      const matchesCategory =
+        activeCategory === 'all' ||
+        (activeCategory === 'winter'
+          ? WINTER_EVENT_IDS.has(item.id)
+          : activeCategory === 'canada'
+          ? CANADA_EVENT_IDS.has(item.id)
+          : item.category === activeCategory);
+      const matchesSearch =
+        !query ||
+        item.title.toLowerCase().includes(query) ||
+        item.description.toLowerCase().includes(query);
+      return matchesCategory && matchesSearch;
+    });
+  }, [sortedCatalog, activeCategory, searchQuery]);
+
+  const heroEvent = useMemo(() => {
+    const categoryEvents = activeCategory === 'all'
+      ? sortedCatalog
+      : sortedCatalog.filter(e =>
+          activeCategory === 'winter'
+            ? WINTER_EVENT_IDS.has(e.id)
+            : activeCategory === 'canada'
+            ? CANADA_EVENT_IDS.has(e.id)
+            : e.category === activeCategory
+        );
+
+    if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
+
+    const todayCategoryEvent = categoryEvents.find(e => {
+      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
+      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+    });
+    if (todayCategoryEvent) return todayCategoryEvent;
+
+    return categoryEvents[0] || HOLIDAY_CATALOG[0];
+  }, [sortedCatalog, activeCategory, dayKey]);
+
+  const fullscreenEvent = useMemo(() => {
+    if (!fullscreenEventId) return null;
+    return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
+  }, [fullscreenEventId]);
+
+  const effectiveFxMode = useMemo(() => {
+    if (fxMode === 'off') return 'off';
+    if (fxMode !== 'auto') return fxMode;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    return activeHoliday?.defaultFx || 'snow';
+  }, [fxMode, fullscreenEvent, heroEvent]);
+  effectiveFxModeRef.current = effectiveFxMode;
+
   useEffect(() => {
-    const startHour = targetTimeMode === 'PM' ? 12 : 0;
     const endHour = 15;
 
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
       if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
+      const startHour = ev.isDST ? 2 : targetTimeMode === 'PM' ? 12 : 0;
       const currentHour = now.getHours();
       return currentHour >= startHour && currentHour < endHour;
     });
@@ -2595,7 +2717,7 @@ function MainApp() {
         setIsConfettiActive(true);
       }
     }
-  }, [now, targetTimeMode]);
+  }, [dayKey, now.getHours(), targetTimeMode]);
 
   const countdownMap = useMemo(() => {
     const map = {};
@@ -2605,100 +2727,9 @@ function MainApp() {
     return map;
   }, [now, targetTimeMode]);
 
-  const filteredEvents = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return HOLIDAY_CATALOG
-      .filter((item) => {
-        const matchesCategory =
-          activeCategory === 'all' ||
-          (activeCategory === 'winter'
-            ? WINTER_EVENT_IDS.has(item.id)
-            : activeCategory === 'canada'
-            ? CANADA_EVENT_IDS.has(item.id)
-            : item.category === activeCategory);
-        const matchesSearch =
-          !query ||
-          item.title.toLowerCase().includes(query) ||
-          item.description.toLowerCase().includes(query);
-        return matchesCategory && matchesSearch;
-      })
-      .sort((a, b) => {
-        if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
-        const aIsToday = Boolean(countdownMap[a.id]?.isToday);
-        const bIsToday = Boolean(countdownMap[b.id]?.isToday);
-        if (sortOrder === 'earliest' && aIsToday !== bIsToday) {
-          return aIsToday ? -1 : 1;
-        }
-        const targetA = countdownMap[a.id]?.targetDate || getNextTargetDate(a, now, targetTimeMode);
-        const targetB = countdownMap[b.id]?.targetDate || getNextTargetDate(b, now, targetTimeMode);
-        const diffA = targetA - now;
-        const diffB = targetB - now;
-        return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
-      });
-  }, [activeCategory, searchQuery, sortOrder, now, targetTimeMode, countdownMap]);
-
-  const heroEvent = useMemo(() => {
-    const categoryEvents = activeCategory === 'all'
-      ? HOLIDAY_CATALOG
-      : HOLIDAY_CATALOG.filter(e =>
-          activeCategory === 'winter'
-            ? WINTER_EVENT_IDS.has(e.id)
-            : activeCategory === 'canada'
-            ? CANADA_EVENT_IDS.has(e.id)
-            : e.category === activeCategory
-        );
-
-    if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
-
-    const todayCategoryEvent = categoryEvents.find(e => {
-      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
-      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
-    });
-    if (todayCategoryEvent) return todayCategoryEvent;
-
-    const sorted = [...categoryEvents].sort((a, b) => {
-      if (sortOrder === 'alphabetical') return a.title.localeCompare(b.title);
-      const aIsToday = Boolean(countdownMap[a.id]?.isToday);
-      const bIsToday = Boolean(countdownMap[b.id]?.isToday);
-      if (sortOrder === 'earliest' && aIsToday !== bIsToday) {
-        return aIsToday ? -1 : 1;
-      }
-      const targetA = countdownMap[a.id]?.targetDate || getNextTargetDate(a, now, targetTimeMode);
-      const targetB = countdownMap[b.id]?.targetDate || getNextTargetDate(b, now, targetTimeMode);
-      const diffA = targetA - now;
-      const diffB = targetB - now;
-      return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
-    });
-
-    return sorted[0] || categoryEvents[0];
-  }, [activeCategory, now, targetTimeMode, sortOrder, countdownMap]);
-
-  const fullscreenEvent = useMemo(() => {
-    if (!fullscreenEventId) return null;
-    return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
-  }, [fullscreenEventId]);
-
-  const effectiveFxMode = useMemo(() => {
-    if (fxMode === 'off') return 'off';
-    if (fxMode !== 'auto') return fxMode;
-    const activeHoliday = fullscreenEvent || heroEvent;
-    return activeHoliday?.defaultFx || 'snow';
-  }, [fxMode, fullscreenEvent, heroEvent]);
-  effectiveFxModeRef.current = effectiveFxMode;
-
-  useEffect(() => {
-    const activeEvent = fullscreenEvent || heroEvent;
-    if (activeEvent && activeEvent.defaultTrack && activeTrack !== 'off') {
-      const targetTrack = activeEvent.defaultTrack;
-      if (activeTrack !== targetTrack) {
-        selectTrack(targetTrack, null, true, Boolean(fullscreenEvent));
-      }
-    }
-  }, [heroEvent?.id, fullscreenEvent?.id, activeTrack, selectTrack]);
-
   const heroTime = useMemo(
-    () => (heroEvent ? countdownMap[heroEvent.id] : computeCountdown(null, now, targetTimeMode)),
-    [heroEvent, countdownMap, now, targetTimeMode]
+    () => (heroEvent ? countdownMap[heroEvent.id] : null),
+    [heroEvent, countdownMap]
   );
 
   const fullscreenTime = useMemo(
@@ -2714,10 +2745,9 @@ function MainApp() {
     exitFullscreenTimerRef.current = setTimeout(() => {
       setFullscreenEventId(null);
       setIsExitingFullscreen(false);
-    }, 600);
+    }, 580);
   }, [fullscreenEventId, isExitingFullscreen]);
 
-  // Outside pointerdown & keyboard shortcuts ('Escape', 'm' mute toggle, 'c' confetti)
   useEffect(() => {
     const handleClickOutside = (e) => {
       const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
@@ -2762,11 +2792,7 @@ function MainApp() {
 
     const getTickDate = () => {
       const syncedMs = getSyncedNowMs();
-      let targetSec = Math.floor(syncedMs / 1000);
-
-      if (targetSec < lastEmittedSec && lastEmittedSec - targetSec <= 2) {
-        targetSec = lastEmittedSec;
-      }
+      const targetSec = Math.floor(syncedMs / 1000);
       lastEmittedSec = targetSec;
       return new Date(targetSec * 1000);
     };
@@ -2774,8 +2800,8 @@ function MainApp() {
     const scheduleNextTick = () => {
       clearTimeout(timeoutId);
       const currentMs = getSyncedNowMs();
-      const remainder = ((currentMs % 1000) + 1000) % 1000;
-      const msUntilNextSecond = Math.max(5, 1000 - remainder + 1);
+      const nextBoundaryMs = (Math.floor(currentMs / 1000) + 1) * 1000;
+      const msUntilNextSecond = Math.max(10, nextBoundaryMs - currentMs);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
         setNow(getTickDate());
@@ -2832,7 +2858,7 @@ function MainApp() {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
       timeSyncGeneration += 1;
-      serverClockOffsetMs = 0;
+      setSyncedClockBaseline(0);
       lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
       setNow(getTickDate());
       scheduleNextTick();
@@ -4491,7 +4517,7 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
-      {!fullscreenEvent && (
+      {!fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="dashboard"
           isDarkMode={isDarkMode}
