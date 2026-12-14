@@ -394,8 +394,8 @@ const getInfiniteDiwali = (year) => {
   const kApprox = Math.round((year + 0.82 - 2000) * 12.3685);
   for (let dk = -2; dk <= 2; dk++) {
     const nm = getMeeusNewMoonUTC(kApprox + dk);
-    // Shift by -6h before converting to IST so early-morning New Moons map to the evening Amavasya observance
-    const istSunsetAligned = new Date(nm.getTime() - 0.5 * 3600000);
+    // Shift to IST (+5.5h) and subtract 6h so late-night/early-morning lunations align to evening Amavasya
+    const istSunsetAligned = new Date(nm.getTime() + 5.5 * 3600000 - 6 * 3600000);
     const m = istSunsetAligned.getUTCMonth();
     const d = istSunsetAligned.getUTCDate();
     if (istSunsetAligned.getUTCFullYear() === year && ((m === 9 && d >= 10) || m === 10 || (m === 11 && d <= 5))) {
@@ -814,45 +814,35 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
   return target;
 };
 
-const getNextTargetDate = (eventObj, now, targetTimeMode) => {
-  if (!eventObj) return new Date(now.getTime());
-  let year = now.getFullYear();
-  let target = applyTargetTimeOfDay(getDynamicHolidayDateForYear(eventObj, year), eventObj, targetTimeMode);
-  let guard = 0;
-  while (target < now && guard < 10) {
-    year += 1;
-    guard += 1;
-    target = applyTargetTimeOfDay(getDynamicHolidayDateForYear(eventObj, year), eventObj, targetTimeMode);
+const getNextTargetDate = (eventObj, now, targetTimeMode = 'AM') => {
+  const currentYear = now.getFullYear();
+  let candidate = applyTargetTimeOfDay(
+    getDynamicHolidayDateForYear(eventObj, currentYear),
+    eventObj,
+    targetTimeMode
+  );
+
+  if (candidate.getTime() <= now.getTime()) {
+    candidate = applyTargetTimeOfDay(
+      getDynamicHolidayDateForYear(eventObj, currentYear + 1),
+      eventObj,
+      targetTimeMode
+    );
   }
-  if (isNaN(target.getTime())) return new Date(now.getTime());
-  return target;
+  return candidate;
 };
 
-const computeCountdown = (eventObj, now, targetTimeMode) => {
-  if (!eventObj) {
-    return { days: 0, hours: 0, minutes: 0, seconds: 0, isToday: false, targetDate: now };
-  }
-
+const computeCountdown = (eventObj, now, targetTimeMode = 'AM') => {
+  const currentYear = now.getFullYear();
+  const baseDateThisYear = getDynamicHolidayDateForYear(eventObj, currentYear);
+  const todayTarget = applyTargetTimeOfDay(baseDateThisYear, eventObj, targetTimeMode);
   const nowSecMs = Math.floor(now.getTime() / 1000) * 1000;
-  const thisYearBase = getDynamicHolidayDateForYear(eventObj, now.getFullYear());
-  const isSameCalendarDay =
-    !isNaN(thisYearBase.getTime()) &&
-    now.getMonth() === thisYearBase.getMonth() &&
-    now.getDate() === thisYearBase.getDate();
 
-  if (isSameCalendarDay) {
-    const todayTarget = applyTargetTimeOfDay(thisYearBase, eventObj, targetTimeMode);
-    const totalSecsToday = Math.round((todayTarget.getTime() - nowSecMs) / 1000);
-    if (totalSecsToday > 0) {
-      return {
-        days: 0,
-        hours: Math.floor((totalSecsToday % 86400) / 3600),
-        minutes: Math.floor((totalSecsToday % 3600) / 60),
-        seconds: totalSecsToday % 60,
-        isToday: false,
-        targetDate: todayTarget
-      };
-    }
+  if (
+    now.getMonth() === baseDateThisYear.getMonth() &&
+    now.getDate() === baseDateThisYear.getDate() &&
+    nowSecMs >= todayTarget.getTime()
+  ) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0, isToday: true, targetDate: todayTarget };
   }
 
@@ -889,8 +879,8 @@ const getSyncedNowMs = () => {
     const elapsedPerf = performance.now() - syncedBasePerfMs;
     const expectedEpoch = syncedBaseEpochMs + elapsedPerf;
     const currentWallEpoch = Date.now() + serverClockOffsetMs;
-    // Re-anchor only if device woke from deep sleep (> 2.5s divergence between wall clock and monotonic clock)
-    if (Math.abs(currentWallEpoch - expectedEpoch) > 2500) {
+    // Re-anchor only if wall clock jumps forward significantly (> 2.5s); never pull backward on minor OS clock steps
+    if (currentWallEpoch - expectedEpoch > 2500) {
       syncedBaseEpochMs = currentWallEpoch;
       syncedBasePerfMs = performance.now();
       return currentWallEpoch;
@@ -1007,7 +997,9 @@ const syncWithTimeServers = async () => {
       const fastest = validSamples[0];
       // Ignore sub-250ms network jitter so local clock stays steady unless genuinely drifted
       const cleanOffset = Math.abs(fastest.offset) < 250 ? 0 : fastest.offset;
-      setSyncedClockBaseline(cleanOffset);
+      if (Math.abs(cleanOffset - serverClockOffsetMs) >= 250) {
+        setSyncedClockBaseline(cleanOffset);
+      }
       return true;
     }
 
@@ -1308,8 +1300,17 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
           });
           lastMetadataTitleRef.current = label;
         }
-        navigator.mediaSession.playbackState = trackId === 'off' ? 'paused' : 'playing';
-        updateMediaPositionState(trackId, resetPosition);
+        if (trackId !== 'off') {
+          navigator.mediaSession.playbackState = 'playing';
+          updateMediaPositionState(trackId, resetPosition);
+        } else if (mediaSessionInitializedRef.current) {
+          navigator.mediaSession.playbackState = 'paused';
+          try {
+            if (typeof navigator.mediaSession.setPositionState === 'function') {
+              navigator.mediaSession.setPositionState(null);
+            }
+          } catch (e) {}
+        }
       } catch (e) {}
     }
 
@@ -1360,7 +1361,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (activeTrackRef.current === 'off') {
       bgAudioElRef.current?.pause();
       carrierAudioElRef.current?.pause();
-      if ('mediaSession' in navigator) {
+      if ('mediaSession' in navigator && mediaSessionInitializedRef.current) {
         try {
           navigator.mediaSession.playbackState = 'paused';
         } catch (e) {}
@@ -1881,7 +1882,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     document.addEventListener('visibilitychange', keepAudioAlive);
     window.addEventListener('focus', keepAudioAlive);
     window.addEventListener('pointerdown', keepAudioAlive);
-    window.addEventListener('click', keepAudioAlive);
     window.addEventListener('keydown', keepAudioAlive);
 
     return () => {
@@ -1889,7 +1889,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       document.removeEventListener('visibilitychange', keepAudioAlive);
       window.removeEventListener('focus', keepAudioAlive);
       window.removeEventListener('pointerdown', keepAudioAlive);
-      window.removeEventListener('click', keepAudioAlive);
       window.removeEventListener('keydown', keepAudioAlive);
     };
   }, [ensureAudioCtx, getCurrentPosition, updateMediaPositionState]);
@@ -2047,7 +2046,13 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
       };
 
       const onScroll = () => updateMetrics(true);
-      const onMeasure = () => updateMetrics(false);
+      const onMeasure = () => {
+        if (!el || !document.body.contains(el)) return;
+        updateMetrics(false);
+        requestAnimationFrame(() => {
+          if (el && document.body.contains(el)) updateMetrics(false);
+        });
+      };
 
       onMeasure();
       const rafId = requestAnimationFrame(onMeasure);
@@ -2113,7 +2118,9 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
 
     return () => {
       if (pollTimer) clearInterval(pollTimer);
+      if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
       cleanupFns.forEach((fn) => fn());
+      cleanupFns = [];
     };
   }, [scrollContainerRef, isFullscreen]);
 
@@ -2178,12 +2185,14 @@ const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContai
         style={{
           height: `${thumbHeightPercent}%`,
           top: `${thumbTopPercent}%`,
-          backgroundImage: 'linear-gradient(180deg, #fbbf24 0%, #f59e0b 45%, #f43f5e 100%)',
+          backgroundImage: 'linear-gradient(180deg, #38bdf8 0%, #f59e0b 33%, #f43f5e 66%, #10b981 100%)',
+          backgroundSize: '100% 300%',
+          animation: 'fpFourColorScrollFlow 6s ease-in-out infinite',
           boxShadow: scrollState.isActive
             ? '0 0 12px rgba(245, 158, 11, 0.9)'
             : '0 0 8px rgba(245, 158, 11, 0.65)'
         }}
-        className="absolute inset-x-[1.5px] rounded-full pointer-events-none"
+        className="fp-four-color-thumb absolute inset-x-[1.5px] rounded-full pointer-events-none"
       />
     </div>,
     document.body
@@ -2556,6 +2565,7 @@ function MainApp() {
   }, []);
 
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const hourBucket = `${dayKey}-${now.getHours()}`;
 
   const sortedCatalog = useMemo(() => {
     const refDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
@@ -2565,14 +2575,15 @@ function MainApp() {
       const baseB = getDynamicHolidayDateForYear(b, refDate.getFullYear());
       const aIsToday = refDate.getMonth() === baseA.getMonth() && refDate.getDate() === baseA.getDate();
       const bIsToday = refDate.getMonth() === baseB.getMonth() && refDate.getDate() === baseB.getDate();
-      if (aIsToday && !bIsToday) return -1;
-      if (!aIsToday && bIsToday) return 1;
+      if (sortOrder === 'earliest') {
+        if (aIsToday && !bIsToday) return -1;
+        if (!aIsToday && bIsToday) return 1;
+      }
       const diffA = getNextTargetDate(a, refDate, targetTimeMode) - refDate;
       const diffB = getNextTargetDate(b, refDate, targetTimeMode) - refDate;
       return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
     });
-  }, [dayKey, now.getHours(), targetTimeMode, sortOrder]);
-
+  }, [hourBucket, targetTimeMode, sortOrder]);
   const spotlightDefaultTrack = useMemo(() => {
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
       const d = getDynamicHolidayDateForYear(e, now.getFullYear());
@@ -2710,12 +2721,20 @@ function MainApp() {
       if (dismissedHolidayWindowRef.current !== windowKey) {
         if (!isConfettiActiveRef.current) {
           resetConfettiPositionsRef.current?.();
+          const nowMs = getSyncedNowMs();
+          confettiFadeOutStartRef.current = nowMs + 8500;
+          confettiEndTimeRef.current = nowMs + 10000;
+          setIsConfettiActive(true);
+        } else if (getSyncedNowMs() >= confettiEndTimeRef.current) {
+          confettiFadeOutStartRef.current = 0;
+          confettiEndTimeRef.current = 0;
+          setIsConfettiActive(false);
         }
-        const windowEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, 0, 0, 0).getTime();
-        confettiFadeOutStartRef.current = windowEnd - 1500;
-        confettiEndTimeRef.current = windowEnd;
-        setIsConfettiActive(true);
       }
+    } else if (isConfettiActiveRef.current && getSyncedNowMs() >= confettiEndTimeRef.current) {
+      confettiFadeOutStartRef.current = 0;
+      confettiEndTimeRef.current = 0;
+      setIsConfettiActive(false);
     }
   }, [dayKey, now.getHours(), targetTimeMode]);
 
@@ -2815,7 +2834,8 @@ function MainApp() {
         if (ok) {
           const syncedMs = getSyncedNowMs();
           const newSec = Math.floor(syncedMs / 1000);
-          if (Math.abs(newSec - lastEmittedSec) >= 1) {
+          // Only advance forward if ahead; never jump backward on a delayed or skewed server response
+          if (newSec > lastEmittedSec) {
             lastEmittedSec = newSec;
             setNow(new Date(newSec * 1000));
           }
@@ -2829,7 +2849,7 @@ function MainApp() {
     scheduleNextTick();
     refreshTimeSync();
 
-    const resyncIntervalId = setInterval(refreshTimeSync, 5 * 60 * 1000);
+    const resyncIntervalId = setInterval(refreshTimeSync, 10 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
@@ -2843,15 +2863,20 @@ function MainApp() {
     const handleOnline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
-      refreshTimeSync().then((ok) => {
-        if (ok || isCancelled) return;
-        [1000, 2500, 5000].forEach((delay) => {
-          const id = setTimeout(() => {
-            if (!isCancelled) refreshTimeSync();
-          }, delay);
-          reconnectTimers.push(id);
+      // Wait 600ms after 'online' fires so Wi-Fi/DNS/TLS stabilizes before measuring RTT
+      const initialId = setTimeout(() => {
+        if (isCancelled) return;
+        refreshTimeSync().then((ok) => {
+          if (ok || isCancelled) return;
+          [2000, 5000].forEach((delay) => {
+            const id = setTimeout(() => {
+              if (!isCancelled && !isTimeSyncInFlight) refreshTimeSync();
+            }, delay);
+            reconnectTimers.push(id);
+          });
         });
-      });
+      }, 600);
+      reconnectTimers.push(initialId);
     };
 
     const handleOffline = () => {
@@ -3279,6 +3304,8 @@ function MainApp() {
 
           ctx.restore();
         });
+      } else if (isConfettiActiveRef.current) {
+        setIsConfettiActive(false);
       }
 
       const targetMode = effectiveFxModeRef.current;
@@ -3562,21 +3589,23 @@ function MainApp() {
     setOpenChimeMenuLocation(null);
     setFullscreenEventId(item.id);
     if (item.defaultTrack) {
-      selectTrack(item.defaultTrack, null, true, true);
+      selectTrack(item.defaultTrack, null, false, true);
     }
-    triggerToast(`Fullscreen: ${item.title}`);
-  }, [selectTrack, triggerToast]);
+  }, [selectTrack]);
 
-  const formattedLiveTime = useMemo(
-    () =>
-      now.toLocaleTimeString(undefined, {
-        hour: is24HourTime ? '2-digit' : 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: !is24HourTime
-      }),
-    [now, is24HourTime]
-  );
+  const formattedLiveTime = useMemo(() => {
+    const hours24 = now.getHours();
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const seconds = String(now.getSeconds()).padStart(2, '0');
+
+    if (is24HourTime) {
+      return `${String(hours24).padStart(2, '0')}:${minutes}:${seconds}`;
+    }
+
+    const period = hours24 >= 12 ? 'PM' : 'AM';
+    const hours12 = hours24 % 12 || 12;
+    return `${hours12}:${minutes}:${seconds} ${period}`;
+  }, [now, is24HourTime]);
 
   const handleBlockClipboard = useCallback((e) => {
     e.preventDefault();
@@ -3647,6 +3676,24 @@ function MainApp() {
         @keyframes fpAuraPulse {
           0%, 100% { opacity: 0.35; transform: scale(0.95); }
           50% { opacity: 0.65; transform: scale(1.08); }
+        }
+        @keyframes fpFourColorGradientFlow {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes fpFourColorScrollFlow {
+          0% { background-position: 50% 0%; }
+          50% { background-position: 50% 100%; }
+          100% { background-position: 50% 0%; }
+        }
+        .fp-four-color-clock {
+          background-image: linear-gradient(90deg, #38bdf8, #f59e0b, #f43f5e, #10b981);
+          background-size: 250% 250%;
+          animation: fpFourColorGradientFlow 6s ease-in-out infinite;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
         }
         .animate-fullscreen-in {
           animation: fpModalFadeIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -3821,12 +3868,12 @@ function MainApp() {
               aria-label="Current local time"
               className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold tabular-nums ${
                 isDarkMode
-                  ? 'bg-slate-900/90 border-slate-800 text-amber-400'
-                  : 'bg-slate-100 border-slate-200 text-amber-600'
+                  ? 'bg-slate-900/80 border-slate-800'
+                  : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconClock className="w-3.5 h-3.5 shrink-0" />
-              <span>{formattedLiveTime}</span>
+              <IconClock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
           </div>
 
@@ -4370,10 +4417,10 @@ function MainApp() {
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[110] shrink-0">
             <div
               aria-label="Current local time"
-              className="fs-toolbar-time-top hidden sm:flex px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-amber-300 text-[11px] sm:text-xs font-mono font-semibold tabular-nums items-center space-x-1.5 shadow-lg"
+              className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold tabular-nums items-center space-x-2 shadow-lg"
             >
-              <IconClock className="w-3.5 h-3.5 shrink-0" />
-              <span>{formattedLiveTime}</span>
+              <IconClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
+              <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
 
             <button
@@ -4508,10 +4555,10 @@ function MainApp() {
 
           <div
             aria-label="Current local time"
-            className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 px-3.5 py-1.5 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-amber-300 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
+            className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
           >
-            <IconClock className="w-3.5 h-3.5 shrink-0" />
-            <span>{formattedLiveTime}</span>
+            <IconClock className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+            <span className="fp-four-color-clock">{formattedLiveTime}</span>
           </div>
         </div>
       )}
@@ -4523,6 +4570,15 @@ function MainApp() {
           isDarkMode={isDarkMode}
           navHeight={navHeight}
           scrollContainerRef={dashboardScrollRef}
+        />
+      )}
+      {fullscreenEvent && !isExitingFullscreen && (
+        <MobileScrollWheel
+          key="fullscreen"
+          isDarkMode={true}
+          navHeight={navHeight}
+          scrollContainerRef={fullscreenScrollRef}
+          isFullscreen={true}
         />
       )}
     </div>
