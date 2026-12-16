@@ -1304,8 +1304,8 @@ const syncWithTimeServers = async (forceReset = false) => {
   isTimeSyncInFlight = true;
 
   const probeEndpoint = async (endpoint) => {
-    let best = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const samples = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
       if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
         return null;
       }
@@ -1327,18 +1327,15 @@ const syncWithTimeServers = async (forceReset = false) => {
 
         if (parsed && parsed.hasSubSecond && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
           const rtt = Math.max(0, t1 - t0);
-          if (rtt > 600) continue;
+          if (rtt > 800) continue;
 
           const estimatedLocalAtResponse = wallStart + rtt / 2;
           const offset = Math.round(parsed.serverMs - estimatedLocalAtResponse);
 
-          // Reject any bogus/cached/skewed server offset beyond +/- 1.5 seconds
-          if (Math.abs(offset) > 1500) break;
+          // Allow real clock drift up to +/- 10 seconds while rejecting clearly bogus responses
+          if (Math.abs(offset) > 10000) break;
 
-          if (!best || rtt < best.rtt) {
-            best = { rtt, offset };
-          }
-          if (rtt <= 100) break;
+          samples.push({ rtt, offset });
         } else {
           break;
         }
@@ -1347,25 +1344,33 @@ const syncWithTimeServers = async (forceReset = false) => {
         break;
       }
     }
-    return best;
+    if (samples.length === 0) return null;
+    samples.sort((a, b) => a.rtt - b.rtt);
+    const top = samples.slice(0, Math.min(2, samples.length));
+    const totalWeight = top.reduce((sum, s) => sum + 1 / Math.max(1, s.rtt), 0);
+    const weightedOffset = top.reduce((sum, s) => sum + s.offset * (1 / Math.max(1, s.rtt)), 0) / totalWeight;
+    return { rtt: top[0].rtt, offset: Math.round(weightedOffset) };
   };
 
   try {
     const validSample = await new Promise((resolve) => {
       let pending = TIME_SERVER_ENDPOINTS.length;
       let resolved = false;
+      const collected = [];
       TIME_SERVER_ENDPOINTS.forEach((ep) => {
         probeEndpoint(ep).then((sample) => {
-          if (resolved) return;
-          if (sample) {
-            resolved = true;
-            resolve(sample);
-            return;
-          }
+          if (sample) collected.push(sample);
           pending -= 1;
-          if (pending <= 0) {
+          if (pending <= 0 && !resolved) {
             resolved = true;
-            resolve(null);
+            if (collected.length === 0) {
+              resolve(null);
+              return;
+            }
+            collected.sort((a, b) => a.rtt - b.rtt);
+            const best = collected.slice(0, Math.min(2, collected.length));
+            const avgOffset = Math.round(best.reduce((s, item) => s + item.offset, 0) / best.length);
+            resolve({ rtt: best[0].rtt, offset: avgOffset });
           }
         });
       });
@@ -1377,8 +1382,8 @@ const syncWithTimeServers = async (forceReset = false) => {
     }
 
     if (validSample) {
-      // Only adjust if true sub-second drift exceeds 1000ms, otherwise stay locked to exact OS clock
-      const cleanOffset = Math.abs(validSample.offset) < 1000 ? 0 : validSample.offset;
+      // Apply drift whenever offset is >= 250ms so a ~1.5s ahead clock is pulled right back in sync
+      const cleanOffset = Math.abs(validSample.offset) < 250 ? 0 : validSample.offset;
       setSyncedClockBaseline(cleanOffset);
       return true;
     }
