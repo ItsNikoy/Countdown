@@ -879,8 +879,8 @@ const getSyncedNowMs = () => {
     const elapsedPerf = performance.now() - syncedBasePerfMs;
     const expectedEpoch = syncedBaseEpochMs + elapsedPerf;
     const currentWallEpoch = Date.now() + serverClockOffsetMs;
-    // Re-anchor only if wall clock jumps forward significantly (> 2.5s); never pull backward on minor OS clock steps
-    if (currentWallEpoch - expectedEpoch > 2500) {
+    // Re-anchor immediately if wall clock shifts (> 1s)
+    if (Math.abs(currentWallEpoch - expectedEpoch) > 1000) {
       syncedBaseEpochMs = currentWallEpoch;
       syncedBasePerfMs = performance.now();
       return currentWallEpoch;
@@ -905,52 +905,48 @@ const TIME_SERVER_ENDPOINTS = [
   {
     url: 'https://time.now/developer/api/timezone/Etc/UTC',
     parse: (data) => {
-      if (data?.datetime) {
+      if (data?.unixtime) {
+        const u = Number(data.unixtime);
+        if (Number.isFinite(u) && u > 0) return { serverMs: u * 1000, hasSubSecond: false };
+      }
+      if (data?.datetime && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(data.datetime))) {
         const ms = Date.parse(String(data.datetime));
         if (Number.isFinite(ms)) return { serverMs: ms, hasSubSecond: /\.\d+/.test(String(data.datetime)) };
       }
-      if (data?.unixtime) {
-        return { serverMs: Number(data.unixtime) * 1000, hasSubSecond: false };
-      }
       return null;
-    }
-  },
-  {
-    url: 'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
-    parse: (data) => {
-      if (!data?.dateTime) return null;
-      const raw = String(data.dateTime);
-      const cleanIso = raw.replace(/Z$/i, '') + 'Z';
-      const ms = Date.parse(cleanIso);
-      if (!Number.isFinite(ms)) return null;
-      return { serverMs: ms, hasSubSecond: /\.\d+/.test(raw) };
     }
   }
 ];
 
-const syncWithTimeServers = async () => {
+const syncWithTimeServers = async (forceReset = false) => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     timeSyncGeneration += 1;
-    setSyncedClockBaseline(0);
+    isTimeSyncInFlight = false;
+    if (serverClockOffsetMs !== 0) setSyncedClockBaseline(0);
     return false;
   }
-  if (isTimeSyncInFlight) return false;
+  if (forceReset) {
+    timeSyncGeneration += 1;
+    isTimeSyncInFlight = false;
+  } else if (isTimeSyncInFlight) {
+    return false;
+  }
   isTimeSyncInFlight = true;
   const requestGen = ++timeSyncGeneration;
 
   const probeEndpoint = async (endpoint) => {
     let best = null;
-    // Warm up connection once, then take up to 2 tight samples
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 1200) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 300) : null;
       try {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const wallStart = Date.now();
-        const res = await fetch(endpoint.url, {
+        const sep = endpoint.url.includes('?') ? '&' : '?';
+        const res = await fetch(`${endpoint.url}${sep}_t=${Math.floor(wallStart)}`, {
           cache: 'no-store',
           signal: controller ? controller.signal : undefined
         });
@@ -962,19 +958,19 @@ const syncWithTimeServers = async () => {
 
         if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
           const rtt = Math.max(0, t1 - t0);
-          // Skip warmup sample (attempt 0) if RTT is high due to DNS/TLS handshake on Wi-Fi
-          if (attempt === 0 && rtt > 180) continue;
-          // Reject congested Wi-Fi samples (> 350ms RTT) so network lag never delays the clock
-          if (rtt > 350) continue;
+          if (rtt > 280) continue;
 
           const estimatedLocalAtResponse = wallStart + rtt / 2;
           const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
           const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
 
+          // Reject any bogus/timezone-skewed server offset beyond +/- 5 seconds
+          if (Math.abs(offset) > 5000) break;
+
           if (!best || rtt < best.rtt) {
             best = { rtt, offset };
           }
-          if (rtt <= 90) break;
+          if (rtt <= 140) break;
         } else {
           break;
         }
@@ -987,25 +983,49 @@ const syncWithTimeServers = async () => {
   };
 
   try {
-    const results = await Promise.all(TIME_SERVER_ENDPOINTS.map((ep) => probeEndpoint(ep)));
+    // Resolve as soon as the first fast valid server responds so a slow secondary endpoint never blocks reconnects
+    const validSample = await new Promise((resolve) => {
+      let pending = TIME_SERVER_ENDPOINTS.length;
+      let resolved = false;
+      TIME_SERVER_ENDPOINTS.forEach((ep) => {
+        probeEndpoint(ep).then((sample) => {
+          if (resolved) return;
+          if (sample) {
+            resolved = true;
+            resolve(sample);
+            return;
+          }
+          pending -= 1;
+          if (pending <= 0) {
+            resolved = true;
+            resolve(null);
+          }
+        });
+      });
+    });
+
     if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      if (serverClockOffsetMs !== 0) setSyncedClockBaseline(0);
       return false;
     }
 
-    const validSamples = results.filter(Boolean).sort((a, b) => a.rtt - b.rtt);
-    if (validSamples.length > 0) {
-      const fastest = validSamples[0];
+    if (validSample) {
       // Ignore sub-250ms network jitter so local clock stays steady unless genuinely drifted
-      const cleanOffset = Math.abs(fastest.offset) < 250 ? 0 : fastest.offset;
+      const cleanOffset = Math.abs(validSample.offset) < 250 ? 0 : validSample.offset;
       if (Math.abs(cleanOffset - serverClockOffsetMs) >= 250) {
         setSyncedClockBaseline(cleanOffset);
       }
       return true;
     }
 
+    if (serverClockOffsetMs !== 0) {
+      setSyncedClockBaseline(0);
+    }
     return false;
   } finally {
-    isTimeSyncInFlight = false;
+    if (requestGen === timeSyncGeneration) {
+      isTimeSyncInFlight = false;
+    }
   }
 };
 
@@ -2805,102 +2825,116 @@ function MainApp() {
   // Exact wall-clock second-boundary aligned tick loop (synced with time servers, local clock fallback offline)
   useEffect(() => {
     let timeoutId;
+    let heartbeatId;
     let reconnectTimers = [];
     let isCancelled = false;
     let lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
 
-    const getTickDate = () => {
+    const emitCurrentSecond = (force = false) => {
       const syncedMs = getSyncedNowMs();
-      const targetSec = Math.floor(syncedMs / 1000);
-      lastEmittedSec = targetSec;
-      return new Date(targetSec * 1000);
+      const currentSec = Math.floor(syncedMs / 1000);
+      if (force || currentSec !== lastEmittedSec) {
+        lastEmittedSec = currentSec;
+        setNow(new Date(currentSec * 1000));
+      }
     };
 
     const scheduleNextTick = () => {
       clearTimeout(timeoutId);
-      const currentMs = getSyncedNowMs();
-      const nextBoundaryMs = (Math.floor(currentMs / 1000) + 1) * 1000;
-      const msUntilNextSecond = Math.max(10, nextBoundaryMs - currentMs);
+      const syncedMs = getSyncedNowMs();
+      const msUntilNextSecond = 1000 - (syncedMs % 1000);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        setNow(getTickDate());
+        emitCurrentSecond(false);
         scheduleNextTick();
-      }, msUntilNextSecond);
+      }, msUntilNextSecond + 2);
     };
 
-    const refreshTimeSync = () => {
-      return syncWithTimeServers().then((ok) => {
+    const refreshTimeSync = (forceReset = false) => {
+      return syncWithTimeServers(forceReset).then((ok) => {
         if (isCancelled) return false;
-        if (ok) {
-          const syncedMs = getSyncedNowMs();
-          const newSec = Math.floor(syncedMs / 1000);
-          // Only advance forward if ahead; never jump backward on a delayed or skewed server response
-          if (newSec > lastEmittedSec) {
-            lastEmittedSec = newSec;
-            setNow(new Date(newSec * 1000));
-          }
-          scheduleNextTick();
-        }
+        emitCurrentSecond(true);
+        scheduleNextTick();
         return ok;
       });
     };
 
-    setNow(getTickDate());
+    emitCurrentSecond(true);
     scheduleNextTick();
-    refreshTimeSync();
+    refreshTimeSync(true);
 
-    const resyncIntervalId = setInterval(refreshTimeSync, 10 * 1000);
+    // Fast 100ms watchdog ensures zero delay on second rollovers or offline/online clock resets
+    heartbeatId = setInterval(() => {
+      if (!isCancelled) emitCurrentSecond(false);
+    }, 100);
+
+    const resyncIntervalId = setInterval(() => refreshTimeSync(false), 10 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
-        lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
-        setNow(getTickDate());
+        emitCurrentSecond(true);
         scheduleNextTick();
-        refreshTimeSync();
+        refreshTimeSync(true);
       }
     };
 
     const handleOnline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
-      // Wait 600ms after 'online' fires so Wi-Fi/DNS/TLS stabilizes before measuring RTT
-      const initialId = setTimeout(() => {
-        if (isCancelled) return;
-        refreshTimeSync().then((ok) => {
-          if (ok || isCancelled) return;
-          [2000, 5000].forEach((delay) => {
-            const id = setTimeout(() => {
-              if (!isCancelled && !isTimeSyncInFlight) refreshTimeSync();
-            }, delay);
-            reconnectTimers.push(id);
-          });
+      // Immediately align to local wall clock on reconnect so UI updates in 0ms while server probe completes
+      setSyncedClockBaseline(serverClockOffsetMs);
+      emitCurrentSecond(true);
+      scheduleNextTick();
+
+      refreshTimeSync(true).then((ok) => {
+        if (ok || isCancelled) return;
+        [150, 500, 1200].forEach((delay) => {
+          const id = setTimeout(() => {
+            if (!isCancelled) refreshTimeSync(true);
+          }, delay);
+          reconnectTimers.push(id);
         });
-      }, 600);
-      reconnectTimers.push(initialId);
+      });
     };
 
     const handleOffline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
       timeSyncGeneration += 1;
+      isTimeSyncInFlight = false;
       setSyncedClockBaseline(0);
-      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
-      setNow(getTickDate());
+      emitCurrentSecond(true);
       scheduleNextTick();
+    };
+
+    const conn = typeof navigator !== 'undefined' ? navigator.connection : null;
+    const handleConnectionChange = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+        handleOnline();
+      } else {
+        handleOffline();
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilitySync);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (conn && typeof conn.addEventListener === 'function') {
+      conn.addEventListener('change', handleConnectionChange);
+    }
 
     return () => {
       isCancelled = true;
       clearTimeout(timeoutId);
+      clearInterval(heartbeatId);
       reconnectTimers.forEach((id) => clearTimeout(id));
       clearInterval(resyncIntervalId);
       document.removeEventListener('visibilitychange', handleVisibilitySync);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (conn && typeof conn.removeEventListener === 'function') {
+        conn.removeEventListener('change', handleConnectionChange);
+      }
     };
   }, []);
 
