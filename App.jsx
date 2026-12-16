@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 
 const IconSparkles = ({ className = 'w-5 h-5' }) => (
@@ -7,26 +7,106 @@ const IconSparkles = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
-const IconCalendar = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
+const IconCalendar = ({ className = 'w-5 h-5' }) => {
+  const gradId = 'fpCalendarGrad';
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={`url(#${gradId})`}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={{ filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.7)) drop-shadow(0 0 10px rgba(244, 63, 94, 0.55))' }}
+    >
+      <defs>
+        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24">
+          <stop offset="0%" stopColor="#38bdf8">
+            <animate
+              attributeName="stop-color"
+              values="#38bdf8;#f59e0b;#f43f5e;#10b981;#38bdf8"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="35%" stopColor="#f59e0b">
+            <animate
+              attributeName="stop-color"
+              values="#f59e0b;#f43f5e;#10b981;#38bdf8;#f59e0b"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="70%" stopColor="#f43f5e">
+            <animate
+              attributeName="stop-color"
+              values="#f43f5e;#10b981;#38bdf8;#f59e0b;#f43f5e"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="100%" stopColor="#10b981">
+            <animate
+              attributeName="stop-color"
+              values="#10b981;#38bdf8;#f59e0b;#f43f5e;#10b981"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+        </linearGradient>
+      </defs>
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
+};
 
 const IconClock = ({ className = 'w-5 h-5', date }) => {
   const d = date || new Date(getSyncedNowMs());
   const secDeg = d.getSeconds() * 6;
   const minDeg = d.getMinutes() * 6 + d.getSeconds() * 0.1;
   const hourDeg = ((d.getHours() % 12) + d.getMinutes() / 60) * 30;
+  const gradId = 'fpClockGrad';
+
+  const toEndpoint = (deg, length) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return {
+      x: (12 + Math.cos(rad) * length).toFixed(2),
+      y: (12 + Math.sin(rad) * length).toFixed(2)
+    };
+  };
+
+  const hourTip = toEndpoint(hourDeg, 5.2);
+  const minTip = toEndpoint(minDeg, 7.4);
+  const secTip = toEndpoint(secDeg, 8.2);
+
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={`url(#${gradId})`}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      style={{ filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.7)) drop-shadow(0 0 10px rgba(244, 63, 94, 0.55))' }}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="35%" stopColor="#f59e0b" />
+          <stop offset="70%" stopColor="#f43f5e" />
+          <stop offset="100%" stopColor="#10b981" />
+        </linearGradient>
+      </defs>
       <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="12" x2="12" y2="7.5" style={{ transform: `rotate(${hourDeg}deg)`, transformOrigin: '12px 12px' }} />
-      <line x1="12" y1="12" x2="12" y2="5.5" style={{ transform: `rotate(${minDeg}deg)`, transformOrigin: '12px 12px' }} />
-      <line x1="12" y1="12" x2="12" y2="4.5" strokeWidth="1.3" style={{ transform: `rotate(${secDeg}deg)`, transformOrigin: '12px 12px' }} />
+      <line x1="12" y1="12" x2={hourTip.x} y2={hourTip.y} stroke="#38bdf8" strokeWidth="2.2" />
+      <line x1="12" y1="12" x2={minTip.x} y2={minTip.y} stroke="#f59e0b" strokeWidth="2" />
+      <line x1="12" y1="12" x2={secTip.x} y2={secTip.y} stroke="#f43f5e" strokeWidth="1.4" />
+      <circle cx="12" cy="12" r="1.3" fill="#10b981" stroke="none" />
     </svg>
   );
 };
@@ -45,7 +125,7 @@ const IconFlame = ({ className = 'w-5 h-5' }) => (
 );
 
 const IconHeart = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+  <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
   </svg>
 );
@@ -76,8 +156,10 @@ const IconParty = IconPartyPopper;
 const IconGlobe = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <circle cx="12" cy="12" r="10" />
-    <line x1="2" y1="12" x2="22" y2="12" />
-    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    <path fill="currentColor" fillOpacity="0.3" stroke="none" d="M7.5 6.5c1.5-.8 3.2-.3 3.6 1 .4 1.2-.6 2.1-1.6 2.6-.9.4-1.7 1.3-1.4 2.4.2.8 1.2 1.2 1.5 2.1.4 1.1-.4 2.6-1.5 3.1-1.2.6-2.5-.5-3-1.8-.6-1.5-.8-3.4-.2-5.1.5-1.6 1.3-3.5 2.6-4.3z" />
+    <path fill="currentColor" fillOpacity="0.3" stroke="none" d="M15.2 5.2c1.2.4 2.6 1.5 3 2.8.3 1.1-.4 2.2-1.3 2.7-.8.5-1.6.9-1.5 1.9.1 1 .8 1.8.6 2.9-.2 1.2-1.3 2.3-2.5 2.2-1-.1-1.6-1.1-1.5-2.1.1-1.1.9-1.9 1-3 .1-1-.6-1.9-.3-2.9.3-1.1 1.4-1.8 1.6-2.9.1-.8-.1-1.9.9-1.6z" />
+    <path d="M7.5 6.5c1.5-.8 3.2-.3 3.6 1 .4 1.2-.6 2.1-1.6 2.6-.9.4-1.7 1.3-1.4 2.4.2.8 1.2 1.2 1.5 2.1.4 1.1-.4 2.6-1.5 3.1" />
+    <path d="M15.2 5.2c1.2.4 2.6 1.5 3 2.8.3 1.1-.4 2.2-1.3 2.7-.8.5-1.6.9-1.5 1.9.1 1 .8 1.8.6 2.9-.2 1.2-1.3 2.3-2.5 2.2" />
   </svg>
 );
 
@@ -451,10 +533,12 @@ const MobileScrollWheel = React.memo(({
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('blur', handlePointerUp);
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('blur', handlePointerUp);
     };
   }, [scrollToClientY]);
 
@@ -483,10 +567,6 @@ const MobileScrollWheel = React.memo(({
       }
       className={`${isEmbedded ? 'absolute rounded-full' : 'fixed right-0 rounded-l-full'} cursor-pointer select-none touch-none opacity-100 transition-[width] duration-150 ${
         scrollState.isActive ? (isEmbedded ? 'w-2.5' : 'w-3.5') : (isEmbedded ? 'w-2' : 'w-3')
-      } ${
-        isDarkMode || isFullscreen
-          ? 'bg-slate-950/90 border border-amber-500/40'
-          : 'bg-slate-900/85 border border-amber-500/50'
       }`}
     >
       <div
@@ -574,53 +654,67 @@ const getAstronomicalSolsticeDate = (year, isWinter) => {
   return jdeToLocalMidnightDate(getMeeusSolsticeJDE(year, isWinter));
 };
 
+const getMeeusEquinoxJDE = (year, isAutumn) => {
+  // Jean Meeus, Astronomical Algorithms (2nd ed., Ch. 27, Table 27.B for 1000 to 3000)
+  const y = (year - 2000) / 1000;
+  const y2 = y * y;
+  const y3 = y2 * y;
+  const y4 = y3 * y;
+
+  const jde0 = isAutumn
+    ? 2451810.21715 + 365242.01767 * y - 0.11575 * y2 + 0.00337 * y3 + 0.00078 * y4
+    : 2451623.80984 + 365242.37404 * y + 0.05169 * y2 - 0.00411 * y3 - 0.00057 * y4;
+
+  const T = (jde0 - 2451545.0) / 36525;
+  const rad = Math.PI / 180;
+  const W = (35999.373 * T - 2.47) * rad;
+  const deltaLambda = 1 + 0.0334 * Math.cos(W) + 0.0007 * Math.cos(2 * W);
+
+  const S =
+    485 * Math.cos((324.96 + 1934.136 * T) * rad) +
+    203 * Math.cos((337.23 + 32964.467 * T) * rad) +
+    199 * Math.cos((342.08 + 20.186 * T) * rad) +
+    182 * Math.cos((27.85 + 445267.112 * T) * rad) +
+    156 * Math.cos((73.14 + 45036.886 * T) * rad) +
+    136 * Math.cos((171.52 + 22518.443 * T) * rad) +
+    77 * Math.cos((222.54 + 65928.934 * T) * rad);
+
+  return jde0 + (0.00001 * S) / deltaLambda;
+};
+
+const getAstronomicalEquinoxDate = (year, isAutumn) => {
+  return jdeToLocalMidnightDate(getMeeusEquinoxJDE(year, isAutumn));
+};
+
 const getMeeusNewMoonJDE = (k) => {
-  // Jean Meeus, Astronomical Algorithms (2nd ed., Ch. 49, Phases of the Moon)
+  // Jean Meeus, Astronomical Algorithms (2nd ed., Ch. 49, New Moon)
   const T = k / 1236.85;
   const T2 = T * T;
   const T3 = T2 * T;
   const T4 = T3 * T;
   const rad = Math.PI / 180;
 
-  let JDE =
+  let jde =
     2451550.09766 +
     29.530588861 * k +
     0.00015437 * T2 -
-    0.000000150 * T3 +
+    0.00000015 * T3 +
     0.00000000073 * T4;
 
   const E = 1 - 0.002516 * T - 0.0000074 * T2;
-  const E2 = E * E;
-
-  const M = (2.5534 + 29.10535670 * k - 0.0000014 * T2 - 0.00000011 * T3) * rad;
+  const M = (2.5534 + 29.1053567 * k - 0.0000014 * T2 - 0.00000011 * T3) * rad;
   const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4) * rad;
   const F = (160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4) * rad;
-  const Omega = (124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3) * rad;
+  const Om = (124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3) * rad;
 
-  // Meeus Ch. 49 planetary argument terms (radians)
-  const A1 = (299.77 + 0.107408 * k - 0.009173 * T2) * rad;
-  const A2 = (251.88 + 0.016321 * k) * rad;
-  const A3 = (251.18 + 26.651802 * k) * rad;
-  const A4 = (349.2 + 36.412478 * k) * rad;
-  const A5 = (140.4 + 14.179461 * k) * rad;
-  const A6 = (15.8 + 13.817304 * k) * rad;
-  const A7 = (125.2 + 1.014016 * k) * rad;
-  const A8 = (182.7 + 0.224175 * k) * rad;
-  const A9 = (14.2 + 0.712737 * k) * rad;
-  const A10 = (273.3 + 1.993807 * k) * rad;
-  const A11 = (194.8 + 0.361624 * k) * rad;
-  const A12 = (335.6 + 0.873201 * k) * rad;
-  const A13 = (210.9 + 0.843294 * k) * rad;
-  const A14 = (119.9 + 0.114935 * k) * rad;
-
-  JDE +=
-    -0.40720 * Math.sin(Mp) +
+  jde +=
+    -0.4072 * Math.sin(Mp) +
     0.17241 * E * Math.sin(M) +
     0.01608 * Math.sin(2 * Mp) +
     0.01039 * Math.sin(2 * F) +
     0.00739 * E * Math.sin(Mp - M) -
     0.00514 * E * Math.sin(Mp + M) +
-    0.00208 * E2 * Math.sin(2 * M) -
+    0.00208 * E * E * Math.sin(2 * M) -
     0.00111 * Math.sin(Mp - 2 * F) -
     0.00057 * Math.sin(Mp + 2 * F) +
     0.00056 * E * Math.sin(2 * Mp + M) -
@@ -628,35 +722,9 @@ const getMeeusNewMoonJDE = (k) => {
     0.00042 * E * Math.sin(M + 2 * F) +
     0.00038 * E * Math.sin(M - 2 * F) -
     0.00024 * E * Math.sin(2 * Mp - M) -
-    0.00017 * Math.sin(Omega) -
-    0.00007 * Math.sin(Mp + 2 * M) +
-    0.00004 * Math.sin(2 * Mp - 2 * F) +
-    0.00004 * Math.sin(3 * M) +
-    0.00003 * Math.sin(Mp + M - 2 * F) +
-    0.00003 * Math.sin(2 * Mp + 2 * F) -
-    0.00003 * Math.sin(Mp + M + 2 * F) +
-    0.00003 * Math.sin(Mp - M + 2 * F) -
-    0.00002 * Math.sin(Mp - M - 2 * F) -
-    0.00002 * Math.sin(3 * Mp + M) +
-    0.00002 * Math.sin(4 * Mp);
+    0.00017 * Math.sin(Om);
 
-  JDE +=
-    0.000325 * Math.sin(A1) +
-    0.000165 * Math.sin(A2) +
-    0.000164 * Math.sin(A3) +
-    0.000126 * Math.sin(A4) +
-    0.000110 * Math.sin(A5) +
-    0.000062 * Math.sin(A6) +
-    0.000060 * Math.sin(A7) +
-    0.000056 * Math.sin(A8) +
-    0.000047 * Math.sin(A9) +
-    0.000042 * Math.sin(A10) +
-    0.000040 * Math.sin(A11) +
-    0.000037 * Math.sin(A12) +
-    0.000035 * Math.sin(A13) +
-    0.000023 * Math.sin(A14);
-
-  return JDE;
+  return jde;
 };
 
 const getMeeusNewMoonUTC = (k) => {
@@ -716,6 +784,8 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
     }
     case 'easter':
       return getEasterSunday(year);
+    case 'spring-equinox':
+      return getAstronomicalEquinoxDate(year, false);
     case 'victoria-day': {
       const may25 = new Date(year, 4, 25, 0, 0, 0, 0);
       const dayOfWeek = may25.getDay();
@@ -724,6 +794,8 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
     }
     case 'summer-solstice':
       return getAstronomicalSolsticeDate(year, false);
+    case 'autumn-equinox':
+      return getAstronomicalEquinoxDate(year, true);
     case 'thanksgiving-ca':
       return getNthWeekdayOfMonth(year, 9, 1, 2);
     case 'thanksgiving-us':
@@ -823,16 +895,17 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-emerald-950 via-slate-900 to-teal-950'
   },
   {
-    id: 'easter-sunday',
-    title: 'Easter Sunday',
-    category: 'global',
-    rule: 'easter',
-    icon: 'Sparkles',
+    id: 'spring-equinox',
+    title: 'Spring Equinox',
+    category: 'seasonal',
+    rule: 'spring-equinox',
+    keywords: ['spring', 'vernal', 'equinox', 'season', 'seasons', '4 seasons'],
+    icon: 'Sun',
     defaultTrack: 'ambient',
     defaultFx: 'petals',
-    description: 'A global celebration of renewal, spring, family gatherings, and egg hunts.',
-    quote: 'Spring is nature’s way of saying, ‘Let’s party!’',
-    themeBg: 'from-yellow-950 via-slate-900 to-emerald-950'
+    description: 'The vernal equinox marks equal day and night and the official astronomical arrival of Spring.',
+    quote: 'No winter lasts forever; no spring skips its turn.',
+    themeBg: 'from-emerald-950 via-teal-950 to-amber-950'
   },
   {
     id: 'april-fools',
@@ -853,7 +926,7 @@ const HOLIDAY_CATALOG = [
     category: 'global',
     month: 3,
     day: 22,
-    icon: 'Globe',
+    icon: 'Compass',
     defaultTrack: 'ambient',
     defaultFx: 'petals',
     description: 'A global movement celebrating environmental protection and nature.',
@@ -877,12 +950,26 @@ const HOLIDAY_CATALOG = [
     title: 'Midsummer Solstice',
     category: 'seasonal',
     rule: 'summer-solstice',
+    keywords: ['summer', 'solstice', 'midsummer', 'season', 'seasons', '4 seasons'],
     icon: 'Sun',
     defaultTrack: 'ambient',
     defaultFx: 'embers',
     description: 'The longest day of the year celebrated with bonfires, music, and summer warmth.',
     quote: 'Live in the sunshine, swim the sea, drink the wild air.',
     themeBg: 'from-amber-950 via-slate-900 to-yellow-950'
+  },
+  {
+    id: 'autumn-equinox',
+    title: 'Autumn Equinox',
+    category: 'seasonal',
+    rule: 'autumn-equinox',
+    keywords: ['autumn', 'fall', 'autumnal', 'equinox', 'season', 'seasons', '4 seasons'],
+    icon: 'Compass',
+    defaultTrack: 'ambient',
+    defaultFx: 'leaves',
+    description: 'The autumnal equinox brings crisp air, golden foliage, and the official start of Fall.',
+    quote: 'Autumn is a second spring when every leaf is a flower.',
+    themeBg: 'from-amber-950 via-orange-950 to-rose-950'
   },
   {
     id: 'canada-day',
@@ -977,6 +1064,7 @@ const HOLIDAY_CATALOG = [
     title: 'Winter Solstice',
     category: 'seasonal',
     rule: 'winter-solstice',
+    keywords: ['winter', 'solstice', 'season', 'seasons', '4 seasons'],
     icon: 'Snowflake',
     defaultTrack: 'song',
     defaultFx: 'snow',
@@ -1160,29 +1248,16 @@ const computeCountdown = (eventObj, now, targetTimeMode = 'AM') => {
 };
 
 let serverClockOffsetMs = 0;
-let syncedBaseEpochMs = Date.now();
-let syncedBasePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
 let isTimeSyncInFlight = false;
 let timeSyncGeneration = 0;
 
 const setSyncedClockBaseline = (offsetMs) => {
   serverClockOffsetMs = offsetMs;
-  syncedBaseEpochMs = Date.now() + offsetMs;
-  syncedBasePerfMs = typeof performance !== 'undefined' ? performance.now() : 0;
 };
 
 const getSyncedNowMs = () => {
-  if (typeof performance !== 'undefined') {
-    const elapsedPerf = performance.now() - syncedBasePerfMs;
-    const expectedEpoch = syncedBaseEpochMs + elapsedPerf;
-    const currentWallEpoch = Date.now() + serverClockOffsetMs;
-    // Re-anchor immediately if wall clock shifts (> 1s)
-    if (Math.abs(currentWallEpoch - expectedEpoch) > 1000) {
-      syncedBaseEpochMs = currentWallEpoch;
-      syncedBasePerfMs = performance.now();
-      return currentWallEpoch;
-    }
-    return expectedEpoch;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return Date.now();
   }
   return Date.now() + serverClockOffsetMs;
 };
@@ -1219,13 +1294,13 @@ const syncWithTimeServers = async (forceReset = false) => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     timeSyncGeneration += 1;
     isTimeSyncInFlight = false;
-    if (serverClockOffsetMs !== 0) setSyncedClockBaseline(0);
+    setSyncedClockBaseline(0);
     return false;
   }
-  const requestGen = ++timeSyncGeneration;
   if (!forceReset && isTimeSyncInFlight) {
     return false;
   }
+  const requestGen = ++timeSyncGeneration;
   isTimeSyncInFlight = true;
 
   const probeEndpoint = async (endpoint) => {
@@ -1235,7 +1310,7 @@ const syncWithTimeServers = async (forceReset = false) => {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 300) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 1200) : null;
       try {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const wallStart = Date.now();
@@ -1250,21 +1325,20 @@ const syncWithTimeServers = async (forceReset = false) => {
         const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const parsed = endpoint.parse(payload);
 
-        if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
+        if (parsed && parsed.hasSubSecond && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
           const rtt = Math.max(0, t1 - t0);
-          if (rtt > 280) continue;
+          if (rtt > 600) continue;
 
           const estimatedLocalAtResponse = wallStart + rtt / 2;
-          const correctedServerMs = parsed.hasSubSecond ? parsed.serverMs : parsed.serverMs + 500;
-          const offset = Math.round(correctedServerMs - estimatedLocalAtResponse);
+          const offset = Math.round(parsed.serverMs - estimatedLocalAtResponse);
 
-          // Reject any bogus/timezone-skewed server offset beyond +/- 5 seconds
-          if (Math.abs(offset) > 5000) break;
+          // Reject any bogus/cached/skewed server offset beyond +/- 1.5 seconds
+          if (Math.abs(offset) > 1500) break;
 
           if (!best || rtt < best.rtt) {
             best = { rtt, offset };
           }
-          if (rtt <= 140) break;
+          if (rtt <= 100) break;
         } else {
           break;
         }
@@ -1277,7 +1351,6 @@ const syncWithTimeServers = async (forceReset = false) => {
   };
 
   try {
-    // Resolve as soon as the first fast valid server responds so a slow secondary endpoint never blocks reconnects
     const validSample = await new Promise((resolve) => {
       let pending = TIME_SERVER_ENDPOINTS.length;
       let resolved = false;
@@ -1299,22 +1372,18 @@ const syncWithTimeServers = async (forceReset = false) => {
     });
 
     if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-      if (serverClockOffsetMs !== 0) setSyncedClockBaseline(0);
+      setSyncedClockBaseline(0);
       return false;
     }
 
     if (validSample) {
-      // Ignore sub-250ms network jitter so local clock stays steady unless genuinely drifted
-      const cleanOffset = Math.abs(validSample.offset) < 250 ? 0 : validSample.offset;
-      if (Math.abs(cleanOffset - serverClockOffsetMs) >= 250) {
-        setSyncedClockBaseline(cleanOffset);
-      }
+      // Only adjust if true sub-second drift exceeds 1000ms, otherwise stay locked to exact OS clock
+      const cleanOffset = Math.abs(validSample.offset) < 1000 ? 0 : validSample.offset;
+      setSyncedClockBaseline(cleanOffset);
       return true;
     }
 
-    if (serverClockOffsetMs !== 0) {
-      setSyncedClockBaseline(0);
-    }
+    setSyncedClockBaseline(0);
     return false;
   } finally {
     if (requestGen === timeSyncGeneration) {
@@ -1557,7 +1626,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const fallback = spotlightTrackRef.current || 'ambient';
     const effectiveId = trackId === 'off' ? (lastPlayTrackRef.current || fallback) : trackId;
     const duration = TRACK_DURATIONS[effectiveId] || 60;
-    if (effectiveId === 'timed' && audioCtxRef.current) {
+    if (effectiveId === 'timed') {
       const nowEpochMs = getSyncedNowMs();
       const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
       const fractionalPart = (nowEpochMs % 1000) / 1000;
@@ -1594,7 +1663,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const displayId = trackId === 'off' ? (lastPlayTrackRef.current || fallback) : trackId;
     const label = TRACK_LABELS[displayId] || 'Festive Pulse';
     if (typeof document !== 'undefined') {
-      document.title = trackId === 'off' ? 'Festive Pulse — Holiday Dashboard' : `${label} — Festive Pulse`;
+      document.title = 'Festive Holiday Countdown Dashboard';
     }
     if ('mediaSession' in navigator) {
       try {
@@ -2073,6 +2142,9 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (resumeOffset === 0) {
       songStepRef.current = 0;
       firstNoteRemainingRef.current = null;
+    } else if (trackType === 'timed') {
+      songStepRef.current = -1;
+      firstNoteRemainingRef.current = null;
     }
 
     const beginScheduling = () => {
@@ -2344,39 +2416,32 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
-      const h = React.createElement;
-      return h(
-        'div',
-        { className: 'min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center' },
-        h(
-          'div',
-          { className: 'w-16 h-16 rounded-3xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center mb-4' },
-          h(
-            'svg',
-            {
-              viewBox: '0 0 24 24',
-              fill: 'none',
-              stroke: 'currentColor',
-              strokeWidth: '2',
-              strokeLinecap: 'round',
-              strokeLinejoin: 'round',
-              className: 'w-8 h-8 text-rose-500'
-            },
-            h('path', {
-              d: 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z'
-            })
-          )
-        ),
-        h('h2', { className: 'text-2xl font-bold mb-2' }, 'Display Reset Required'),
-        h('p', { className: 'text-slate-400 text-sm max-w-md mb-6' }, 'A state conflict caused the render tree to pause. Click below to refresh.'),
-        h(
-          'button',
-          {
-            onClick: this.handleReset,
-            className: 'px-6 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-lg transition'
-          },
-          'Reset Dashboard State'
-        )
+      return (
+        <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-16 h-16 rounded-3xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center mb-4">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-8 h-8 text-rose-500"
+            >
+              <path d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold mb-2">Display Reset Required</h2>
+          <p className="text-slate-400 text-sm max-w-md mb-6">
+            A state conflict caused the render tree to pause. Click below to refresh.
+          </p>
+          <button
+            onClick={this.handleReset}
+            className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-lg transition"
+          >
+            Reset Dashboard State
+          </button>
+        </div>
       );
     }
     return this.props.children;
@@ -2609,25 +2674,25 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
               : 'bg-white/80 border-slate-200/80'
           }`}>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-sky-300' : 'text-sky-600'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-sky-300' : 'text-sky-600'}`} style={{ textShadow: isDarkMode ? '0 0 18px rgba(125, 211, 252, 0.85), 0 0 32px rgba(56, 189, 248, 0.45)' : '0 0 14px rgba(2, 132, 199, 0.42)' }}>
                 {String(days).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Days</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-emerald-300' : 'text-emerald-600'}`} style={{ textShadow: isDarkMode ? '0 0 18px rgba(110, 231, 183, 0.85), 0 0 32px rgba(16, 185, 129, 0.45)' : '0 0 14px rgba(5, 150, 105, 0.42)' }}>
                 {String(hours).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Hrs</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-rose-300' : 'text-rose-600'}`} style={{ textShadow: isDarkMode ? '0 0 18px rgba(253, 164, 175, 0.85), 0 0 32px rgba(244, 63, 94, 0.45)' : '0 0 14px rgba(225, 29, 72, 0.42)' }}>
                 {String(minutes).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Mins</span>
             </div>
             <div>
-              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`}>
+              <span className={`font-serif font-bold text-lg block ${isDarkMode ? 'text-amber-400' : 'text-amber-600'}`} style={{ textShadow: isDarkMode ? '0 0 20px rgba(251, 191, 36, 0.9), 0 0 34px rgba(245, 158, 11, 0.5)' : '0 0 14px rgba(217, 119, 6, 0.45)' }}>
                 {String(seconds).padStart(2, '0')}
               </span>
               <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold block">Secs</span>
@@ -2643,14 +2708,16 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
           <button
             onClick={() => onOpenFullscreen(item)}
-            className={`px-3 py-1 rounded-xl border font-semibold text-xs transition flex items-center space-x-1 ${
-              isDarkMode
-                ? 'border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300'
-                : 'border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700'
-            }`}
+            style={{
+              backgroundImage: 'linear-gradient(120deg, #38bdf8, #f43f5e, #10b981, #f59e0b)',
+              backgroundSize: '300% 300%',
+              animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
+              boxShadow: '0 0 12px rgba(56, 189, 248, 0.4), 0 0 16px rgba(244, 63, 94, 0.3), 0 0 12px rgba(16, 185, 129, 0.3)'
+            }}
+            className="px-3 py-1 rounded-xl !text-white font-semibold text-xs transition transform hover:scale-[1.03] flex items-center space-x-1 shrink-0"
           >
-            <IconMaximize className="w-3 h-3" />
-            <span>Fullscreen</span>
+            <IconMaximize className="w-3 h-3 !text-white shrink-0" />
+            <span className="!text-white">Fullscreen</span>
           </button>
         </div>
       </div>
@@ -2701,6 +2768,14 @@ function MainApp() {
   const [toastMessage, setToastMessage] = useState('');
   const [now, setNow] = useState(() => new Date(getSyncedNowMs()));
   const [isConfettiActive, setIsConfettiActive] = useState(false);
+  const isConfettiActiveRef = useRef(isConfettiActive);
+  isConfettiActiveRef.current = isConfettiActive;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Festive Holiday Countdown Dashboard';
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -2713,8 +2788,6 @@ function MainApp() {
 
   const confettiEndTimeRef = useRef(0);
   const confettiFadeOutStartRef = useRef(0);
-  const isConfettiActiveRef = useRef(false);
-  isConfettiActiveRef.current = isConfettiActive;
   const resetConfettiPositionsRef = useRef(null);
   const nowRef = useRef(now);
   nowRef.current = now;
@@ -2874,7 +2947,8 @@ function MainApp() {
       const matchesSearch =
         !query ||
         item.title.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query);
+        item.description.toLowerCase().includes(query) ||
+        (Array.isArray(item.keywords) && item.keywords.some((kw) => kw.toLowerCase().includes(query)));
       return matchesCategory && matchesSearch;
     });
   }, [sortedCatalog, activeCategory, searchQuery]);
@@ -2925,22 +2999,23 @@ function MainApp() {
       return currentHour >= startHour && currentHour < endHour;
     });
 
+    const nowMs = getSyncedNowMs();
+
     if (matchingHoliday) {
       const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
       if (dismissedHolidayWindowRef.current !== windowKey) {
-        if (!isConfettiActiveRef.current) {
+        if (confettiEndTimeRef.current === 0) {
           resetConfettiPositionsRef.current?.();
-          const nowMs = getSyncedNowMs();
           confettiFadeOutStartRef.current = nowMs + 8500;
           confettiEndTimeRef.current = nowMs + 10000;
           setIsConfettiActive(true);
-        } else if (getSyncedNowMs() >= confettiEndTimeRef.current) {
+        } else if (nowMs >= confettiEndTimeRef.current) {
           confettiFadeOutStartRef.current = 0;
           confettiEndTimeRef.current = 0;
           setIsConfettiActive(false);
         }
       }
-    } else if (isConfettiActiveRef.current && getSyncedNowMs() >= confettiEndTimeRef.current) {
+    } else if (confettiEndTimeRef.current > 0 && nowMs >= confettiEndTimeRef.current) {
       confettiFadeOutStartRef.current = 0;
       confettiEndTimeRef.current = 0;
       setIsConfettiActive(false);
@@ -2972,6 +3047,7 @@ function MainApp() {
     setIsExitingFullscreen(true);
     if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
     exitFullscreenTimerRef.current = setTimeout(() => {
+      exitFullscreenTimerRef.current = null;
       setFullscreenEventId(null);
       setIsExitingFullscreen(false);
     }, 580);
@@ -3054,13 +3130,28 @@ function MainApp() {
 
     // Fast 100ms watchdog ensures zero delay on second rollovers or offline/online clock resets
     heartbeatId = setInterval(() => {
-      if (!isCancelled) emitCurrentSecond(false);
+      if (isCancelled) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false && serverClockOffsetMs !== 0) {
+        setSyncedClockBaseline(0);
+        emitCurrentSecond(true);
+        scheduleNextTick();
+        return;
+      }
+      emitCurrentSecond(false);
     }, 100);
 
     const resyncIntervalId = setInterval(() => refreshTimeSync(false), 10 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
+        emitCurrentSecond(true);
+        scheduleNextTick();
+        refreshTimeSync(true);
+      }
+    };
+
+    const handlePageShow = (event) => {
+      if (event?.persisted || document.visibilityState === 'visible') {
         emitCurrentSecond(true);
         scheduleNextTick();
         refreshTimeSync(true);
@@ -3106,6 +3197,7 @@ function MainApp() {
     };
 
     document.addEventListener('visibilitychange', handleVisibilitySync);
+    window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     if (conn && typeof conn.addEventListener === 'function') {
@@ -3119,6 +3211,7 @@ function MainApp() {
       reconnectTimers.forEach((id) => clearTimeout(id));
       clearInterval(resyncIntervalId);
       document.removeEventListener('visibilitychange', handleVisibilitySync);
+      window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       if (conn && typeof conn.removeEventListener === 'function') {
@@ -3218,20 +3311,20 @@ function MainApp() {
     resetConfettiPositionsRef.current = resetConfetti;
 
     const drawConfettiStar = (size, fill) => {
-      ctx.beginPath();
-      const spikes = 4;
-      const outerR = size * 0.72;
-      const innerR = size * 0.28;
-      for (let i = 0; i < spikes * 2; i++) {
-        const r = i % 2 === 0 ? outerR : innerR;
-        const a = (i * Math.PI) / spikes;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    };
+    ctx.beginPath();
+    const spikes = 4;
+    const outerR = size * 0.72;
+    const innerR = size * 0.28;
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / spikes;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  };
 
     const drawConfettiStreamer = (w, h, phase, fill) => {
       ctx.beginPath();
@@ -3493,7 +3586,6 @@ function MainApp() {
           }
 
           const flipScaleY = Math.cos(c.tiltAngle);
-          const shimmerBoost = Math.max(0, Math.sin(c.shimmerPhase)) * 0.35;
 
           ctx.save();
           ctx.globalAlpha = confettiAlpha;
@@ -3511,18 +3603,10 @@ function MainApp() {
             ctx.arc(0, 0, c.w * 0.42, 0, Math.PI * 2);
             ctx.fillStyle = c.color;
             ctx.fill();
-            if (shimmerBoost > 0.08) {
-              ctx.fillStyle = `rgba(255, 255, 255, ${shimmerBoost})`;
-              ctx.fill();
-            }
           } else {
             ctx.scale(1, Math.max(0.2, Math.abs(flipScaleY)));
             ctx.fillStyle = c.color;
             ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
-            if (shimmerBoost > 0.08) {
-              ctx.fillStyle = `rgba(255, 255, 255, ${shimmerBoost})`;
-              ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
-            }
           }
 
           ctx.restore();
@@ -3807,7 +3891,10 @@ function MainApp() {
 
   const handleOpenFullscreen = useCallback((item) => {
     if (!item) return;
-    if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
+    if (exitFullscreenTimerRef.current) {
+      clearTimeout(exitFullscreenTimerRef.current);
+      exitFullscreenTimerRef.current = null;
+    }
     setIsExitingFullscreen(false);
     setIsSettingsOpen(false);
     setOpenChimeMenuLocation(null);
@@ -4083,14 +4170,22 @@ function MainApp() {
       {/* Nav Header */}
       <nav
         ref={navBarRef}
-        className={`fixed top-0 inset-x-0 z-40 backdrop-blur-xl border-b px-4 lg:px-8 py-3.5 transition-colors ${
-        isDarkMode ? 'border-slate-800/80 bg-slate-950/85 text-slate-100' : 'border-slate-200/60 bg-white/80 text-slate-900'
+        className={`fixed top-0 inset-x-0 z-40 backdrop-blur-xl px-4 lg:px-8 py-3.5 transition-colors ${
+        isDarkMode ? 'bg-slate-950/90 text-slate-100' : 'bg-slate-100/95 text-slate-900'
       }`}
       >
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shadow-lg">
-              <IconSparkles className="w-5 h-5 animate-pulse" />
+            <div
+              style={{
+                backgroundImage: 'linear-gradient(135deg, #38bdf8, #f43f5e, #10b981, #facc15)',
+                backgroundSize: '300% 300%',
+                animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
+                boxShadow: '0 0 18px rgba(56, 189, 248, 0.45), 0 0 22px rgba(244, 63, 94, 0.35), 0 0 18px rgba(16, 185, 129, 0.35)'
+              }}
+              className="w-10 h-10 rounded-2xl flex items-center justify-center text-white"
+            >
+              <IconSparkles className="w-5 h-5 animate-pulse text-white" />
             </div>
             <div>
               <h1 className="font-serif font-bold text-lg md:text-xl tracking-tight bg-gradient-to-r from-amber-500 via-rose-500 to-emerald-500 bg-clip-text text-transparent">
@@ -4106,7 +4201,7 @@ function MainApp() {
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconClock date={now} className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <IconClock date={now} className="w-3.5 h-3.5 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
             <div
@@ -4117,13 +4212,12 @@ function MainApp() {
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconCalendar className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <IconCalendar className="w-3.5 h-3.5 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
           </div>
 
           <div className="flex items-center space-x-2 sm:space-x-3">
-            {/* Chimes Button */}
             <div className="relative" ref={navChimeMenuRef}>
               <button
                 aria-expanded={openChimeMenuLocation === 'nav'}
@@ -4377,7 +4471,7 @@ function MainApp() {
                     }`}>
                       <div className="flex items-center space-x-3">
                         <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-emerald-500 flex items-center justify-center text-white shrink-0 shadow-lg">
-                          <IconSparkles className="w-5 h-5 animate-pulse" />
+                          <IconSparkles className="w-5 h-5 animate-pulse text-white" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold truncate">
@@ -4525,10 +4619,16 @@ function MainApp() {
                 <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
                   <button
                     onClick={() => handleOpenFullscreen(heroEvent)}
-                    className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs sm:text-sm shadow-lg transition flex items-center space-x-2"
+                    style={{
+                      backgroundImage: 'linear-gradient(120deg, #38bdf8, #f43f5e, #10b981, #f59e0b)',
+                      backgroundSize: '300% 300%',
+                      animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
+                      boxShadow: '0 0 18px rgba(56, 189, 248, 0.45), 0 0 22px rgba(244, 63, 94, 0.35), 0 0 18px rgba(16, 185, 129, 0.35)'
+                    }}
+                    className="px-5 py-2.5 rounded-xl !text-white font-bold text-xs sm:text-sm transition transform hover:scale-[1.02] flex items-center space-x-2"
                   >
-                    <IconMaximize className="w-4 h-4" />
-                    <span>Fullscreen View</span>
+                    <IconMaximize className="w-4 h-4 !text-white" />
+                    <span className="!text-white">Fullscreen View</span>
                   </button>
                 </div>
               </div>
@@ -4545,13 +4645,13 @@ function MainApp() {
               ) : (
                 <div className="grid grid-cols-4 gap-2 sm:gap-4 text-center w-full lg:w-auto">
                   {[
-                    { label: 'Days', value: heroTime.days, colorClass: 'text-sky-300' },
-                    { label: 'Hours', value: heroTime.hours, colorClass: 'text-emerald-300' },
-                    { label: 'Mins', value: heroTime.minutes, colorClass: 'text-rose-300' },
-                    { label: 'Secs', value: heroTime.seconds, colorClass: 'text-amber-400' }
+                    { label: 'Days', value: heroTime.days, colorClass: 'text-sky-300', glow: '0 0 24px rgba(125, 211, 252, 0.9), 0 0 44px rgba(56, 189, 248, 0.5)' },
+                    { label: 'Hours', value: heroTime.hours, colorClass: 'text-emerald-300', glow: '0 0 24px rgba(110, 231, 183, 0.9), 0 0 44px rgba(16, 185, 129, 0.5)' },
+                    { label: 'Mins', value: heroTime.minutes, colorClass: 'text-rose-300', glow: '0 0 24px rgba(253, 164, 175, 0.9), 0 0 44px rgba(244, 63, 94, 0.5)' },
+                    { label: 'Secs', value: heroTime.seconds, colorClass: 'text-amber-400', glow: '0 0 26px rgba(251, 191, 36, 0.95), 0 0 46px rgba(245, 158, 11, 0.55)' }
                   ].map((unit, i) => (
                     <div key={i} className="bg-slate-900/60 backdrop-blur-md p-3 sm:p-6 rounded-2xl min-w-[70px] sm:min-w-[105px] border border-white/10 shadow-inner">
-                      <span className={`block font-serif text-3xl sm:text-5xl font-extrabold ${unit.colorClass}`}>
+                      <span className={`block font-serif text-3xl sm:text-5xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
                         {String(unit.value).padStart(2, '0')}
                       </span>
                       <span className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest mt-1 block">
@@ -4669,9 +4769,6 @@ function MainApp() {
             isExitingFullscreen ? 'animate-fullscreen-out' : 'animate-fullscreen-in'
           }`}
         >
-          {/* Ambient radial glow */}
-          <div className="animate-fs-aura absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(245,158,11,0.16),transparent_65%)]" />
-
           {/* Floating background watermark icon */}
           <div className="animate-fs-watermark absolute top-1/2 left-1/2 opacity-10 pointer-events-none">
             <IconMapper name={fullscreenEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
@@ -4682,14 +4779,14 @@ function MainApp() {
               aria-label="Current local time"
               className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold tabular-nums items-center space-x-2 shadow-lg"
             >
-              <IconClock date={now} className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
+              <IconClock date={now} className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.95)]" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
             <div
               aria-label="Today's date"
               className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold items-center space-x-2 shadow-lg"
             >
-              <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
+              <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
 
@@ -4777,13 +4874,13 @@ function MainApp() {
             ) : (
               <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
                 {[
-                  { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days, colorClass: 'text-sky-300' },
-                  { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours, colorClass: 'text-emerald-300' },
-                  { label: 'Minutes', shortLabel: 'Mins', value: fullscreenTime.minutes, colorClass: 'text-rose-300' },
-                  { label: 'Seconds', shortLabel: 'Secs', value: fullscreenTime.seconds, colorClass: 'text-amber-400' }
+                  { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days, colorClass: 'text-sky-300', glow: '0 0 28px rgba(125, 211, 252, 0.95), 0 0 52px rgba(56, 189, 248, 0.55)' },
+                  { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours, colorClass: 'text-emerald-300', glow: '0 0 28px rgba(110, 231, 183, 0.95), 0 0 52px rgba(16, 185, 129, 0.55)' },
+                  { label: 'Minutes', shortLabel: 'Mins', value: fullscreenTime.minutes, colorClass: 'text-rose-300', glow: '0 0 28px rgba(253, 164, 175, 0.95), 0 0 52px rgba(244, 63, 94, 0.55)' },
+                  { label: 'Seconds', shortLabel: 'Secs', value: fullscreenTime.seconds, colorClass: 'text-amber-400', glow: '0 0 30px rgba(251, 191, 36, 1), 0 0 56px rgba(245, 158, 11, 0.6)' }
                 ].map((unit, idx) => (
                   <div key={idx} className="fs-tile bg-slate-950/60 backdrop-blur-xl py-2.5 px-2 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl">
-                    <span className={`fs-digit block font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold ${unit.colorClass}`}>
+                    <span className={`fs-digit block font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
                       {String(unit.value).padStart(2, '0')}
                     </span>
                     <span className="fs-unit text-[10px] sm:text-sm font-bold text-slate-300 uppercase tracking-wider sm:tracking-widest mt-1 sm:mt-1.5 block">
@@ -4808,7 +4905,7 @@ function MainApp() {
 
               <div className="pt-0.5 sm:pt-1">
                 <div className="fs-target inline-flex items-center space-x-1.5 px-3.5 py-1 sm:px-4 sm:py-1.5 rounded-full bg-slate-950/60 backdrop-blur-md border border-white/15 text-[11px] sm:text-sm font-semibold text-amber-200 tracking-wide shadow-md">
-                  <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+                  <IconCalendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                   <span>
                     Target Date: {fullscreenTime.targetDate.toLocaleDateString(undefined, {
                       weekday: 'long',
@@ -4827,14 +4924,14 @@ function MainApp() {
               aria-label="Current local time"
               className="px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
             >
-              <IconClock date={now} className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+              <IconClock date={now} className="w-3.5 h-3.5 shrink-0 text-amber-300 drop-shadow-[0_0_9px_rgba(251,191,36,0.95)]" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
             <div
               aria-label="Today's date"
               className="px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-xs font-mono font-semibold flex items-center space-x-1.5 shadow-lg"
             >
-              <IconCalendar className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+              <IconCalendar className="w-3.5 h-3.5 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
           </div>
