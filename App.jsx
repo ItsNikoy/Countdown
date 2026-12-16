@@ -1,216 +1,501 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 
-const IconSparkles = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+const IconSparkles = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
   </svg>
 );
 
-const IconCalendar = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+const IconCalendar = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+    <line x1="16" y1="2" x2="16" y2="6" />
+    <line x1="8" y1="2" x2="8" y2="6" />
+    <line x1="3" y1="10" x2="21" y2="10" />
   </svg>
 );
 
-const IconClock = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+const IconClock = ({ className = 'w-5 h-5', date }) => {
+  const d = date || new Date(getSyncedNowMs());
+  const secDeg = d.getSeconds() * 6;
+  const minDeg = d.getMinutes() * 6 + d.getSeconds() * 0.1;
+  const hourDeg = ((d.getHours() % 12) + d.getMinutes() / 60) * 30;
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="12" x2="12" y2="7.5" style={{ transform: `rotate(${hourDeg}deg)`, transformOrigin: '12px 12px' }} />
+      <line x1="12" y1="12" x2="12" y2="5.5" style={{ transform: `rotate(${minDeg}deg)`, transformOrigin: '12px 12px' }} />
+      <line x1="12" y1="12" x2="12" y2="4.5" strokeWidth="1.3" style={{ transform: `rotate(${secDeg}deg)`, transformOrigin: '12px 12px' }} />
+    </svg>
+  );
+};
+
+const IconBell = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
   </svg>
 );
 
-const IconHeart = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+const IconFlame = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
   </svg>
 );
 
-const IconGift = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zm0 0h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z" />
+const IconHeart = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
   </svg>
 );
 
-const IconParty = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+const IconCompass = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
   </svg>
 );
 
-const IconTree = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L3 14h5l-3 6h14l-3-6h5L12 2zM12 20v2" />
+const IconPartyPopper = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M5.8 11.3 2 22l10.7-3.79" />
+    <path d="M4 3h.01" />
+    <path d="M22 8h.01" />
+    <path d="M15 2h.01" />
+    <path d="M22 20h.01" />
+    <path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12v0c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10" />
+    <path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11v0c-.11.7-.72 1.22-1.43 1.22H17" />
+    <path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98v0C9.52 4.9 9 5.52 9 6.23V7" />
+    <path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z" />
   </svg>
 );
 
-const IconUtensils = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V2M6 6V2m12 4V2M4 10h16M6 10v12m12-12v12" />
+const IconParty = IconPartyPopper;
+
+const IconGlobe = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="2" y1="12" x2="22" y2="12" />
+    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
   </svg>
 );
 
-const IconFlame = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+const IconSun = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="5" />
+    <line x1="12" y1="1" x2="12" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="23" />
+    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+    <line x1="1" y1="12" x2="3" y2="12" />
+    <line x1="21" y1="12" x2="23" y2="12" />
+    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
   </svg>
 );
 
-const IconBell = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+const IconMoon = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
   </svg>
 );
 
-const IconCompass = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 22a10 10 0 100-20 10 10 0 000 20zm5-13l-3 7-7 3 3-7 7-3z" />
+const IconUtensils = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+    <path d="M7 2v20" />
+    <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
   </svg>
 );
 
-const IconSearch = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+const IconSnowflake = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <line x1="2" y1="12" x2="22" y2="12" />
+    <line x1="12" y1="2" x2="12" y2="22" />
+    <path d="m20 16-4-4 4-4" />
+    <path d="m4 8 4 4-4 4" />
+    <path d="m16 4-4 4-4-4" />
+    <path d="m8 20 4-4 4 4" />
   </svg>
 );
 
-const IconVolume = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z" />
+const IconTreePine = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7H17Z" />
+    <path d="M12 22v-3" />
   </svg>
 );
 
-const IconVolumeOff = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+const IconGift = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="20 12 20 22 4 22 4 12" />
+    <rect x="2" y="7" width="20" height="5" />
+    <line x1="12" y1="22" x2="12" y2="7" />
+    <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
+    <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
   </svg>
 );
 
-const IconPlay = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M8 5v14l11-7z" />
+const IconCheck = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="20 6 9 17 4 12" />
   </svg>
 );
 
-const IconPause = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+const IconMusic = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M9 18V5l12-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="16" r="3" />
   </svg>
 );
 
-const IconSkipBack = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+const IconVolume = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
   </svg>
 );
 
-const IconSkipForward = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
-    <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+const IconVolumeOff = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <line x1="23" y1="9" x2="17" y2="15" />
+    <line x1="17" y1="9" x2="23" y2="15" />
   </svg>
 );
 
-const IconPower = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636a9 9 0 11-12.728 0M12 3v9" />
+const IconChevronDown = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="6 9 12 15 18 9" />
   </svg>
 );
 
-const IconSun = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+const IconMaximize = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="15 3 21 3 21 9" />
+    <polyline points="9 21 3 21 3 15" />
+    <line x1="21" y1="3" x2="14" y2="10" />
+    <line x1="3" y1="21" x2="10" y2="14" />
   </svg>
 );
 
-const IconSnowflake = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-    <g strokeLinecap="round" strokeLinejoin="round">
-      {[0, 60, 120, 180, 240, 300].map((deg) => (
-        <g key={deg} transform={`rotate(${deg} 12 12)`}>
-          <line x1="12" y1="12" x2="12" y2="2" />
-          <line x1="12" y1="6.4" x2="9.3" y2="3.7" />
-          <line x1="12" y1="6.4" x2="14.7" y2="3.7" />
-        </g>
-      ))}
-    </g>
+const IconMinimize = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="4 14 10 14 10 20" />
+    <polyline points="20 10 14 10 14 4" />
+    <line x1="14" y1="10" x2="21" y2="3" />
+    <line x1="3" y1="21" x2="10" y2="14" />
   </svg>
 );
 
-const IconMoon = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+const IconSettings = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
   </svg>
 );
 
-const IconMaximize = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+const IconSearch = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
   </svg>
 );
 
-const IconMinimize = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+const IconPower = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+    <line x1="12" y1="2" x2="12" y2="12" />
   </svg>
 );
 
-const IconCheck = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+const IconPlay = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="5 3 19 12 5 21 5 3" />
   </svg>
 );
 
-const IconGlobe = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 002 2h1.5a2.5 2.5 0 002.5-2.5V7a2 2 0 00-2-2h-2c-.5 0-1-.2-1.414-.586L12 2.5M12 22a10 10 0 100-20 10 10 0 000 20z" />
+const IconPause = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="6" y="4" width="4" height="16" />
+    <rect x="14" y="4" width="4" height="16" />
   </svg>
 );
 
-const IconMusic = ({ className = "w-5 h-5" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12 0c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+const IconSkipBack = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="19 20 9 12 19 4 19 20" />
+    <line x1="5" y1="19" x2="5" y2="5" />
   </svg>
 );
 
-const IconChevronDown = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+const IconSkipForward = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="5 4 15 12 5 20 5 4" />
+    <line x1="19" y1="5" x2="19" y2="19" />
   </svg>
 );
 
-const IconKeyboard = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <rect x="2" y="4" width="20" height="16" rx="3" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10" />
-  </svg>
-);
-
-const IconSettings = ({ className = "w-4 h-4" }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-    <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+const IconKeyboard = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="2" y="4" width="20" height="16" rx="2" ry="2" />
+    <line x1="6" y1="8" x2="6.01" y2="8" />
+    <line x1="10" y1="8" x2="10.01" y2="8" />
+    <line x1="14" y1="8" x2="14.01" y2="8" />
+    <line x1="18" y1="8" x2="18.01" y2="8" />
+    <line x1="8" y1="12" x2="8.01" y2="12" />
+    <line x1="12" y1="12" x2="12.01" y2="12" />
+    <line x1="16" y1="12" x2="16.01" y2="12" />
+    <line x1="7" y1="16" x2="17" y2="16" />
   </svg>
 );
 
 const ICON_COMPONENTS = {
-  Bell: IconBell,
-  TreePine: IconTree,
-  PartyPopper: IconParty,
-  Flame: IconFlame,
   Sparkles: IconSparkles,
-  Utensils: IconUtensils,
-  Compass: IconCompass,
-  Gift: IconGift,
+  Calendar: IconCalendar,
+  Clock: IconClock,
+  Bell: IconBell,
+  Flame: IconFlame,
   Heart: IconHeart,
+  Compass: IconCompass,
+  PartyPopper: IconPartyPopper,
   Globe: IconGlobe,
   Sun: IconSun,
-  Snowflake: IconSnowflake
+  Moon: IconMoon,
+  Utensils: IconUtensils,
+  Snowflake: IconSnowflake,
+  TreePine: IconTreePine,
+  Gift: IconGift
 };
 
-const IconMapper = React.memo(({ name, className = "w-5 h-5" }) => {
+const IconMapper = ({ name, className = 'w-5 h-5' }) => {
   const Component = ICON_COMPONENTS[name] || IconSparkles;
   return <Component className={className} />;
+};
+
+const MobileScrollWheel = React.memo(({
+  isDarkMode,
+  navHeight = 84,
+  scrollContainerRef,
+  isFullscreen = false,
+  isEmbedded = false,
+  zIndexOverride
+}) => {
+  const [scrollState, setScrollState] = useState({
+    progress: 0,
+    thumbRatio: 0.25,
+    isScrollable: false,
+    isActive: false
+  });
+  const trackRef = useRef(null);
+  const isDraggingRef = useRef(false);
+
+  useEffect(() => {
+    let cleanupFns = [];
+    let pollTimer = null;
+    let scrollGlowTimer = null;
+
+    const attachToElement = (el) => {
+      const updateMetrics = (fromScroll = false) => {
+        if (!el || !document.body.contains(el)) return;
+        const scrollTop = el.scrollTop || 0;
+        const clientHeight = el.clientHeight || 0;
+        const scrollHeight = el.scrollHeight || 0;
+        const maxScroll = scrollHeight - clientHeight;
+
+        if (maxScroll <= 2) {
+          setScrollState((prev) =>
+            prev.isScrollable ? { ...prev, isScrollable: false, isActive: false } : prev
+          );
+          return;
+        }
+
+        const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
+        const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
+
+        const overscroll = scrollTop < 0 ? scrollTop : scrollTop > maxScroll ? scrollTop - maxScroll : 0;
+        const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
+        const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
+
+        if (fromScroll) {
+          if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
+          scrollGlowTimer = setTimeout(() => {
+            if (!isDraggingRef.current) {
+              setScrollState((prev) => (prev.isActive ? { ...prev, isActive: false } : prev));
+            }
+          }, 180);
+        }
+
+        setScrollState((prev) => ({
+          progress,
+          thumbRatio: thumbHeightPercent / 100,
+          isScrollable: true,
+          isActive: isDraggingRef.current || fromScroll || prev.isActive
+        }));
+      };
+
+      const onScroll = () => updateMetrics(true);
+      const onMeasure = () => {
+        if (!el || !document.body.contains(el)) return;
+        updateMetrics(false);
+        requestAnimationFrame(() => {
+          if (el && document.body.contains(el)) updateMetrics(false);
+        });
+      };
+
+      onMeasure();
+      const rafId = requestAnimationFrame(onMeasure);
+      const settleTimer1 = setTimeout(onMeasure, 120);
+      const settleTimer2 = setTimeout(onMeasure, 400);
+
+      el.addEventListener('scroll', onScroll, { passive: true });
+      el.addEventListener('wheel', onMeasure, { passive: true });
+      window.addEventListener('resize', onMeasure, { passive: true });
+
+      const observedNodes = new WeakSet();
+      let ro;
+      if (typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(onMeasure);
+        ro.observe(el);
+        observedNodes.add(el);
+        Array.from(el.children).forEach((child) => {
+          ro.observe(child);
+          observedNodes.add(child);
+        });
+      }
+
+      let mo;
+      if (typeof MutationObserver !== 'undefined') {
+        mo = new MutationObserver(() => {
+          if (ro) {
+            Array.from(el.children).forEach((child) => {
+              if (!observedNodes.has(child)) {
+                ro.observe(child);
+                observedNodes.add(child);
+              }
+            });
+          }
+          onMeasure();
+        });
+        mo.observe(el, { childList: true, subtree: true, attributes: true });
+      }
+
+      cleanupFns.push(() => {
+        cancelAnimationFrame(rafId);
+        clearTimeout(settleTimer1);
+        clearTimeout(settleTimer2);
+        if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
+        el.removeEventListener('scroll', onScroll);
+        el.removeEventListener('wheel', onMeasure);
+        window.removeEventListener('resize', onMeasure);
+        if (ro) ro.disconnect();
+        if (mo) mo.disconnect();
+      });
+    };
+
+    if (scrollContainerRef?.current) {
+      attachToElement(scrollContainerRef.current);
+    } else {
+      pollTimer = setInterval(() => {
+        if (scrollContainerRef?.current) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          attachToElement(scrollContainerRef.current);
+        }
+      }, 30);
+    }
+
+    return () => {
+      if (pollTimer) clearInterval(pollTimer);
+      if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
+      cleanupFns.forEach((fn) => fn());
+      cleanupFns = [];
+    };
+  }, [scrollContainerRef, isFullscreen, isEmbedded]);
+
+  const scrollToClientY = useCallback((clientY) => {
+    const el = scrollContainerRef?.current;
+    const track = trackRef.current;
+    if (!el || !track) return;
+    const rect = track.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    el.scrollTop = ratio * maxScroll;
+  }, [scrollContainerRef]);
+
+  useEffect(() => {
+    const handlePointerMove = (e) => {
+      if (!isDraggingRef.current) return;
+      scrollToClientY(e.clientY);
+    };
+    const handlePointerUp = () => {
+      if (!isDraggingRef.current) return;
+      isDraggingRef.current = false;
+      setScrollState((prev) => ({ ...prev, isActive: false }));
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [scrollToClientY]);
+
+  if (!scrollState.isScrollable || (!isEmbedded && typeof document === 'undefined')) return null;
+
+  const topOffset = isFullscreen ? 54 : navHeight + 6;
+  const bottomOffset = 8;
+  const thumbHeightPercent = scrollState.thumbRatio * 100;
+  const thumbTopPercent = scrollState.progress * (100 - thumbHeightPercent);
+
+  const trackElement = (
+    <div
+      ref={trackRef}
+      aria-hidden="true"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingRef.current = true;
+        setScrollState((prev) => ({ ...prev, isActive: true }));
+        scrollToClientY(e.clientY);
+      }}
+      style={
+        isEmbedded
+          ? { top: '8px', bottom: '8px', right: '2px', zIndex: zIndexOverride || 30 }
+          : { top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: zIndexOverride || (isFullscreen ? 130 : 35) }
+      }
+      className={`${isEmbedded ? 'absolute rounded-full' : 'fixed right-0 rounded-l-full'} cursor-pointer select-none touch-none opacity-100 transition-[width] duration-150 ${
+        scrollState.isActive ? (isEmbedded ? 'w-2.5' : 'w-3.5') : (isEmbedded ? 'w-2' : 'w-3')
+      } ${
+        isDarkMode || isFullscreen
+          ? 'bg-slate-950/90 border border-amber-500/40'
+          : 'bg-slate-900/85 border border-amber-500/50'
+      }`}
+    >
+      <div
+        style={{
+          height: `${thumbHeightPercent}%`,
+          top: `${thumbTopPercent}%`,
+          backgroundImage: 'linear-gradient(180deg, #38bdf8 0%, #f59e0b 33%, #f43f5e 66%, #10b981 100%)',
+          backgroundSize: '100% 300%',
+          animation: 'fpFourColorScrollFlow 6s ease-in-out infinite',
+          boxShadow: scrollState.isActive
+            ? '0 0 12px rgba(245, 158, 11, 0.9)'
+            : '0 0 8px rgba(245, 158, 11, 0.65)'
+        }}
+        className="fp-four-color-thumb absolute inset-x-[1.5px] rounded-full pointer-events-none"
+      />
+    </div>
+  );
+
+  if (isEmbedded) return trackElement;
+  return ReactDOM.createPortal(trackElement, document.body);
 });
 
 const getNthWeekdayOfMonth = (year, monthZeroIndexed, weekday, nth) => {
@@ -1973,22 +2258,21 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center">
-          <div className="p-4 rounded-full bg-rose-500/20 text-rose-400 mb-4">
-            <IconSparkles className="w-8 h-8" />
-          </div>
-          <h2 className="text-2xl font-bold mb-2">Display Reset Required</h2>
-          <p className="text-slate-400 text-sm max-w-md mb-6">
-            A state conflict caused the render tree to pause. Click below to refresh.
-          </p>
-          <button
-            onClick={this.handleReset}
-            className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-lg transition"
-          >
-            Reset Dashboard State
-          </button>
-        </div>
+      const h = React.createElement;
+      return h(
+        'div',
+        { className: 'min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center' },
+        h('div', { className: 'w-14 h-14 rounded-full bg-rose-500/20 text-rose-400 mb-4 flex items-center justify-center text-2xl font-bold' }, '!'),
+        h('h2', { className: 'text-2xl font-bold mb-2' }, 'Display Reset Required'),
+        h('p', { className: 'text-slate-400 text-sm max-w-md mb-6' }, 'A state conflict caused the render tree to pause. Click below to refresh.'),
+        h(
+          'button',
+          {
+            onClick: this.handleReset,
+            className: 'px-6 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl shadow-lg transition'
+          },
+          'Reset Dashboard State'
+        )
       );
     }
     return this.props.children;
@@ -2011,219 +2295,11 @@ const ToastPortal = React.memo(({ message }) => {
   );
 });
 
-const MobileScrollWheel = React.memo(({ isDarkMode, navHeight = 84, scrollContainerRef, isFullscreen = false }) => {
-  const [scrollState, setScrollState] = useState({
-    progress: 0,
-    thumbRatio: 0.25,
-    isScrollable: false,
-    isActive: false
-  });
-  const trackRef = useRef(null);
-  const isDraggingRef = useRef(false);
-
-  useEffect(() => {
-    let cleanupFns = [];
-    let pollTimer = null;
-    let scrollGlowTimer = null;
-
-    const attachToElement = (el) => {
-      const updateMetrics = (fromScroll = false) => {
-        if (!el || !document.body.contains(el)) return;
-        const scrollTop = el.scrollTop || 0;
-        const clientHeight = el.clientHeight || 0;
-        const scrollHeight = el.scrollHeight || 0;
-        const maxScroll = scrollHeight - clientHeight;
-
-        if (maxScroll <= 2) {
-          setScrollState((prev) =>
-            prev.isScrollable ? { ...prev, isScrollable: false, isActive: false } : prev
-          );
-          return;
-        }
-
-        const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
-        const baseThumbRatio = Math.min(0.55, Math.max(0.14, clientHeight / scrollHeight));
-
-        const overscroll = scrollTop < 0 ? scrollTop : scrollTop > maxScroll ? scrollTop - maxScroll : 0;
-        const stretchFactor = Math.min(0.55, Math.abs(overscroll) / Math.max(120, clientHeight * 0.45));
-        const thumbHeightPercent = Math.max(6, baseThumbRatio * (1 - stretchFactor) * 100);
-
-        if (fromScroll) {
-          if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
-          scrollGlowTimer = setTimeout(() => {
-            if (!isDraggingRef.current) {
-              setScrollState((prev) => (prev.isActive ? { ...prev, isActive: false } : prev));
-            }
-          }, 180);
-        }
-
-        setScrollState((prev) => ({
-          progress,
-          thumbRatio: thumbHeightPercent / 100,
-          isScrollable: true,
-          isActive: isDraggingRef.current || fromScroll || prev.isActive
-        }));
-      };
-
-      const onScroll = () => updateMetrics(true);
-      const onMeasure = () => {
-        if (!el || !document.body.contains(el)) return;
-        updateMetrics(false);
-        requestAnimationFrame(() => {
-          if (el && document.body.contains(el)) updateMetrics(false);
-        });
-      };
-
-      onMeasure();
-      const rafId = requestAnimationFrame(onMeasure);
-      const settleTimer1 = setTimeout(onMeasure, 120);
-      const settleTimer2 = setTimeout(onMeasure, 400);
-
-      el.addEventListener('scroll', onScroll, { passive: true });
-      el.addEventListener('wheel', onMeasure, { passive: true });
-      window.addEventListener('resize', onMeasure, { passive: true });
-
-      const observedNodes = new WeakSet();
-      let ro;
-      if (typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(onMeasure);
-        ro.observe(el);
-        observedNodes.add(el);
-        Array.from(el.children).forEach((child) => {
-          ro.observe(child);
-          observedNodes.add(child);
-        });
-      }
-
-      let mo;
-      if (typeof MutationObserver !== 'undefined') {
-        mo = new MutationObserver(() => {
-          if (ro) {
-            Array.from(el.children).forEach((child) => {
-              if (!observedNodes.has(child)) {
-                ro.observe(child);
-                observedNodes.add(child);
-              }
-            });
-          }
-          onMeasure();
-        });
-        mo.observe(el, { childList: true, subtree: true, attributes: true });
-      }
-
-      cleanupFns.push(() => {
-        cancelAnimationFrame(rafId);
-        clearTimeout(settleTimer1);
-        clearTimeout(settleTimer2);
-        if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
-        el.removeEventListener('scroll', onScroll);
-        el.removeEventListener('wheel', onMeasure);
-        window.removeEventListener('resize', onMeasure);
-        if (ro) ro.disconnect();
-        if (mo) mo.disconnect();
-      });
-    };
-
-    if (scrollContainerRef?.current) {
-      attachToElement(scrollContainerRef.current);
-    } else {
-      pollTimer = setInterval(() => {
-        if (scrollContainerRef?.current) {
-          clearInterval(pollTimer);
-          pollTimer = null;
-          attachToElement(scrollContainerRef.current);
-        }
-      }, 30);
-    }
-
-    return () => {
-      if (pollTimer) clearInterval(pollTimer);
-      if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
-      cleanupFns.forEach((fn) => fn());
-      cleanupFns = [];
-    };
-  }, [scrollContainerRef, isFullscreen]);
-
-  const scrollToClientY = useCallback((clientY) => {
-    const el = scrollContainerRef?.current;
-    const track = trackRef.current;
-    if (!el || !track) return;
-    const rect = track.getBoundingClientRect();
-    if (rect.height <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-    el.scrollTop = ratio * maxScroll;
-  }, [scrollContainerRef]);
-
-  useEffect(() => {
-    const handlePointerMove = (e) => {
-      if (!isDraggingRef.current) return;
-      scrollToClientY(e.clientY);
-    };
-    const handlePointerUp = () => {
-      if (!isDraggingRef.current) return;
-      isDraggingRef.current = false;
-      setScrollState((prev) => ({ ...prev, isActive: false }));
-    };
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-    };
-  }, [scrollToClientY]);
-
-  if (!scrollState.isScrollable || typeof document === 'undefined') return null;
-
-  const topOffset = isFullscreen ? 54 : navHeight + 6;
-  const bottomOffset = 8;
-  const thumbHeightPercent = scrollState.thumbRatio * 100;
-  const thumbTopPercent = scrollState.progress * (100 - thumbHeightPercent);
-
-  return ReactDOM.createPortal(
-    <div
-      ref={trackRef}
-      aria-hidden="true"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        isDraggingRef.current = true;
-        setScrollState((prev) => ({ ...prev, isActive: true }));
-        scrollToClientY(e.clientY);
-      }}
-      style={{ top: `${topOffset}px`, bottom: `${bottomOffset}px`, zIndex: isFullscreen ? 130 : 35 }}
-      className={`fixed right-0 rounded-l-full cursor-pointer select-none touch-none opacity-100 transition-[width] duration-150 ${
-        scrollState.isActive ? 'w-3.5' : 'w-3'
-      } ${
-        isDarkMode || isFullscreen
-          ? 'bg-slate-950/90 border-y border-l border-amber-500/40'
-          : 'bg-slate-900/85 border-y border-l border-amber-500/50'
-      }`}
-    >
-      <div
-        style={{
-          height: `${thumbHeightPercent}%`,
-          top: `${thumbTopPercent}%`,
-          backgroundImage: 'linear-gradient(180deg, #38bdf8 0%, #f59e0b 33%, #f43f5e 66%, #10b981 100%)',
-          backgroundSize: '100% 300%',
-          animation: 'fpFourColorScrollFlow 6s ease-in-out infinite',
-          boxShadow: scrollState.isActive
-            ? '0 0 12px rgba(245, 158, 11, 0.9)'
-            : '0 0 8px rgba(245, 158, 11, 0.65)'
-        }}
-        className="fp-four-color-thumb absolute inset-x-[1.5px] rounded-full pointer-events-none"
-      />
-    </div>,
-    document.body
-  );
-});
-
 const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFullscreen = false }) => (
   <div
     role="menu"
     aria-label="Audio track selection"
-    className={`fixed inset-x-3 ${
+    className={`fp-dashboard-scroll fixed inset-x-3 ${
       isFullscreen ? 'top-14' : 'top-20'
     } sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-80 max-h-[80vh] overflow-y-auto rounded-2xl p-3 shadow-2xl border backdrop-blur-xl z-[9999] animate-in fade-in zoom-in-95 duration-150 ${
       isDarkMode ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'
@@ -2544,6 +2620,7 @@ function MainApp() {
   const dismissedHolidayWindowRef = useRef(null);
   const canvasRef = useRef(null);
   const settingsMenuRef = useRef(null);
+  const settingsScrollRef = useRef(null);
   const navChimeMenuRef = useRef(null);
   const fsChimeMenuRef = useRef(null);
   const navBarRef = useRef(null);
@@ -3906,7 +3983,7 @@ function MainApp() {
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconClock className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+              <IconClock date={now} className="w-3.5 h-3.5 shrink-0 text-amber-400" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
           </div>
@@ -3976,12 +4053,16 @@ function MainApp() {
                 <div
                   role="dialog"
                   aria-label="Dashboard settings"
-                  className={`fixed inset-x-3 top-20 sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-96 max-h-[82vh] overflow-y-auto rounded-2xl p-4 shadow-2xl border backdrop-blur-xl z-[9999] space-y-4 animate-in fade-in zoom-in-95 duration-150 ${
+                  className={`fixed inset-x-3 top-20 sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-96 rounded-2xl shadow-2xl border backdrop-blur-xl z-[9999] overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
                     isDarkMode
                       ? 'bg-slate-900/95 border-slate-700 text-slate-100'
                       : 'bg-white/95 border-slate-200 text-slate-800'
                   }`}
                 >
+                  <div
+                    ref={settingsScrollRef}
+                    className="fp-dashboard-scroll max-h-[82vh] overflow-y-auto p-4 pr-5 space-y-4"
+                  >
                   {/* Appearance & Clock Format */}
                   <div className="space-y-2">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -4260,6 +4341,13 @@ function MainApp() {
                       </div>
                     </div>
                   </div>
+                  </div>
+                  <MobileScrollWheel
+                    isDarkMode={isDarkMode}
+                    scrollContainerRef={settingsScrollRef}
+                    isEmbedded={true}
+                    zIndexOverride={20}
+                  />
                 </div>
               )}
             </div>
@@ -4453,7 +4541,7 @@ function MainApp() {
               aria-label="Current local time"
               className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold tabular-nums items-center space-x-2 shadow-lg"
             >
-              <IconClock className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
+              <IconClock date={now} className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
 
@@ -4591,7 +4679,7 @@ function MainApp() {
             aria-label="Current local time"
             className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 px-3 py-1 rounded-full bg-slate-950/70 backdrop-blur-md border border-white/20 text-xs font-mono font-semibold tabular-nums flex items-center space-x-1.5 shadow-lg"
           >
-            <IconClock className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+            <IconClock date={now} className="w-3.5 h-3.5 shrink-0 text-amber-300" />
             <span className="fp-four-color-clock">{formattedLiveTime}</span>
           </div>
         </div>
