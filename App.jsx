@@ -1285,7 +1285,7 @@ let hasActiveServerSync = false;
 let lastObservedWallMs = Date.now();
 let lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 const activeSyncControllers = new Set();
-const MAX_SERVER_SYNC_AGE_MS = 10000;
+const MAX_SERVER_SYNC_AGE_MS = 4000;
 const WALL_JUMP_THRESHOLD_MS = 3500;
 
 const abortAllSyncProbes = () => {
@@ -1471,6 +1471,7 @@ const syncWithTimeServers = async (forceReset = false) => {
       } catch (e) {
         if (timeoutId) clearTimeout(timeoutId);
         if (controller) activeSyncControllers.delete(controller);
+        resetToLocalClock();
         break;
       }
     }
