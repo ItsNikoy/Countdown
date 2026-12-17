@@ -1285,8 +1285,9 @@ let hasActiveServerSync = false;
 let lastObservedWallMs = Date.now();
 let lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 const activeSyncControllers = new Set();
-const MAX_SERVER_SYNC_AGE_MS = 4000;
+const MAX_SERVER_SYNC_AGE_MS = 45000;
 const WALL_JUMP_THRESHOLD_MS = 3500;
+let lastServerSyncAttemptWallMs = 0;
 
 const abortAllSyncProbes = () => {
   activeSyncControllers.forEach((controller) => {
@@ -1308,19 +1309,8 @@ const isOfflineNow = () => {
   if (isDocumentHidden()) {
     return true;
   }
-  if (typeof navigator !== 'undefined') {
-    if (navigator.onLine === false) {
-      return true;
-    }
-    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (conn) {
-      if (conn.type === 'none' || conn.downlink === 0 || conn.rtt === 0) {
-        return true;
-      }
-      if (typeof conn.effectiveType === 'string' && conn.effectiveType === 'none') {
-        return true;
-      }
-    }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true;
   }
   return false;
 };
@@ -1375,43 +1365,82 @@ const getSyncedNowMs = () => {
     lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : wallNow;
     return wallNow;
   }
-  if (hasPowerOutageOrSleepJump(wallNow) || !hasActiveServerSync) {
+  if (hasPowerOutageOrSleepJump(wallNow)) {
     serverClockOffsetMs = 0;
     lastServerSyncWallMs = 0;
     hasActiveServerSync = false;
     return wallNow;
   }
-  if (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS) {
-    serverClockOffsetMs = 0;
-    lastServerSyncWallMs = 0;
-    hasActiveServerSync = false;
+  if (!hasActiveServerSync) {
     return wallNow;
+  }
+  if (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS) {
+    // Keep the last known offset while a refresh runs instead of snapping back to LOCAL while online
+    return wallNow + serverClockOffsetMs;
   }
   return wallNow + serverClockOffsetMs;
 };
 
 const TIME_SERVER_ENDPOINTS = [
   {
-    url: 'https://www.cloudflare.com/cdn-cgi/trace',
-    isText: true,
-    parse: (text) => {
-      const match = String(text).match(/^ts=([0-9]+(?:\.[0-9]+)?)/m);
-      if (!match) return null;
-      const sec = parseFloat(match[1]);
-      if (!Number.isFinite(sec) || sec <= 0) return null;
-      return { serverMs: sec * 1000, hasSubSecond: match[1].includes('.') };
+    url: 'https://time.io/api/v1/time',
+    parse: (data) => {
+      if (data && typeof data === 'object') {
+        const rawMs =
+          typeof data.epochMs === 'number'
+            ? data.epochMs
+            : typeof data.timestampMs === 'number'
+            ? data.timestampMs
+            : typeof data.unixMs === 'number'
+            ? data.unixMs
+            : typeof data.now === 'number'
+            ? data.now
+            : null;
+        if (typeof rawMs === 'number' && Number.isFinite(rawMs) && rawMs > 0) {
+          return { serverMs: rawMs, hasSubSecond: true };
+        }
+        const isoCandidate = data.utc || data.iso || data.dateTime || data.datetime;
+        if (typeof isoCandidate === 'string') {
+          const parsedMs = Date.parse(isoCandidate);
+          if (Number.isFinite(parsedMs) && parsedMs > 0) {
+            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(isoCandidate) };
+          }
+        }
+      }
+      return null;
     }
   },
   {
-    url: 'https://time.now/developer/api/timezone/Etc/UTC',
+    url: 'https://timeapi.io/api/time/current/zone?timeZone=UTC',
     parse: (data) => {
-      if (data?.unixtime) {
-        const u = Number(data.unixtime);
-        if (Number.isFinite(u) && u > 0) return { serverMs: u * 1000, hasSubSecond: false };
+      if (data && typeof data === 'object') {
+        if (typeof data.milliSeconds === 'number' && Number.isFinite(data.milliSeconds) && data.milliSeconds > 1e12) {
+          return { serverMs: data.milliSeconds, hasSubSecond: true };
+        }
+        if (typeof data.dateTime === 'string') {
+          const parsedMs = Date.parse(data.dateTime.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(data.dateTime) ? data.dateTime : `${data.dateTime}Z`);
+          if (Number.isFinite(parsedMs) && parsedMs > 0) {
+            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(data.dateTime) };
+          }
+        }
       }
-      if (data?.datetime && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(data.datetime))) {
-        const ms = Date.parse(String(data.datetime));
-        if (Number.isFinite(ms)) return { serverMs: ms, hasSubSecond: /\.\d+/.test(String(data.datetime)) };
+      return null;
+    }
+  },
+  {
+    url: 'https://worldtimeapi.org/api/timezone/Etc/UTC',
+    parse: (data) => {
+      if (data && typeof data === 'object') {
+        if (typeof data.unixtime === 'number' && Number.isFinite(data.unixtime) && data.unixtime > 0) {
+          const msPart = typeof data.raw_offset === 'number' ? 0 : 0;
+          return { serverMs: data.unixtime * 1000 + msPart, hasSubSecond: false };
+        }
+        if (typeof data.utc_datetime === 'string') {
+          const parsedMs = Date.parse(data.utc_datetime);
+          if (Number.isFinite(parsedMs) && parsedMs > 0) {
+            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(data.utc_datetime) };
+          }
+        }
       }
       return null;
     }
@@ -1423,21 +1452,33 @@ const syncWithTimeServers = async (forceReset = false) => {
     resetToLocalClock();
     return false;
   }
+  const wallStartSync = Date.now();
   if (!forceReset && isTimeSyncInFlight) {
     return false;
   }
+  if (!forceReset && wallStartSync - lastServerSyncAttemptWallMs < 800) {
+    return hasActiveServerSync;
+  }
+  lastServerSyncAttemptWallMs = wallStartSync;
+
+  // Allow forceReset to override a stale in-flight probe so reconnects/tab-returns never wait on old requests
+  if (forceReset && isTimeSyncInFlight) {
+    abortAllSyncProbes();
+  }
+
   const requestGen = ++timeSyncGeneration;
   isTimeSyncInFlight = true;
 
   const probeEndpoint = async (endpoint) => {
     const samples = [];
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const maxAttempts = forceReset ? 1 : 2;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (requestGen !== timeSyncGeneration || isOfflineNow()) {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       if (controller) activeSyncControllers.add(controller);
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 750) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), forceReset ? 950 : 1300) : null;
       try {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const wallStart = Date.now();
@@ -1448,30 +1489,34 @@ const syncWithTimeServers = async (forceReset = false) => {
         });
         if (timeoutId) clearTimeout(timeoutId);
         if (controller) activeSyncControllers.delete(controller);
-        if (!res.ok) break;
+        if (!res.ok || isOfflineNow()) {
+          break;
+        }
         const payload = endpoint.isText ? await res.text() : await res.json();
         const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const parsed = endpoint.parse(payload);
+        const parsed = endpoint.parse(payload, res);
 
-        if (parsed && parsed.hasSubSecond && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
+        if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
           const rtt = Math.max(0, t1 - t0);
-          if (rtt > 800) continue;
+          if (rtt > 1300) continue;
 
-          // Use the same conservative response-path bias on initial sync, resyncs, and reconnections
-          const estimatedServerInstant = wallStart + rtt * 0.65;
+          // Use standard symmetric midpoint (0.5) so the clock doesn't sit ahead
+          const estimatedServerInstant = wallStart + rtt * 0.5;
           const offset = Math.round(parsed.serverMs - estimatedServerInstant);
 
-          // Allow real clock drift up to +/- 10 seconds while rejecting clearly bogus responses
-          if (Math.abs(offset) > 10000) break;
+          // Allow real clock drift up to +/- 60 seconds while rejecting clearly bogus responses
+          if (Math.abs(offset) > 60000) {
+            break;
+          }
 
           samples.push({ rtt, offset });
+          if (forceReset) break;
         } else {
           break;
         }
       } catch (e) {
         if (timeoutId) clearTimeout(timeoutId);
         if (controller) activeSyncControllers.delete(controller);
-        resetToLocalClock();
         break;
       }
     }
@@ -1488,12 +1533,32 @@ const syncWithTimeServers = async (forceReset = false) => {
       let pending = TIME_SERVER_ENDPOINTS.length;
       let resolved = false;
       const collected = [];
+      const fallbackTimer = setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          if (isOfflineNow() || collected.length === 0) {
+            resolve(null);
+            return;
+          }
+          collected.sort((a, b) => a.rtt - b.rtt);
+          resolve(collected[0]);
+        }
+      }, forceReset ? 1050 : 1450);
+
       TIME_SERVER_ENDPOINTS.forEach((ep) => {
         probeEndpoint(ep).then((sample) => {
-          if (sample && !isOfflineNow()) collected.push(sample);
+          if (sample && !isOfflineNow()) {
+            collected.push(sample);
+            if (!resolved && requestGen === timeSyncGeneration) {
+              resolved = true;
+              clearTimeout(fallbackTimer);
+              resolve(sample);
+            }
+          }
           pending -= 1;
           if (pending <= 0 && !resolved) {
             resolved = true;
+            clearTimeout(fallbackTimer);
             if (isOfflineNow() || collected.length === 0) {
               resolve(null);
               return;
@@ -1513,12 +1578,13 @@ const syncWithTimeServers = async (forceReset = false) => {
     }
 
     if (validSample) {
-      // Apply the measured offset directly on reconnects as well so the clock doesn't sit ahead
       setSyncedClockBaseline(validSample.offset, true);
       return true;
     }
 
-    resetToLocalClock();
+    if (!hasActiveServerSync) {
+      resetToLocalClock();
+    }
     return false;
   } finally {
     if (requestGen === timeSyncGeneration) {
@@ -3324,9 +3390,11 @@ function MainApp() {
 
     emitCurrentSecond(true);
     scheduleNextTick();
-    refreshTimeSync(true);
+    if (!isOfflineNow()) {
+      refreshTimeSync(true);
+    }
 
-    // Lightweight 500ms watchdog avoids background timer pileups while keeping offline/local rollback immediate
+    // Lightweight 250ms watchdog detects offline transitions fast without dropping valid server sync while connected
     heartbeatId = setInterval(() => {
       if (isCancelled || isDocumentHidden()) return;
       const wallNow = Date.now();
@@ -3339,21 +3407,20 @@ function MainApp() {
       }
       if (
         hasActiveServerSync &&
-        (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS)
+        lastServerSyncWallMs > 0 &&
+        wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS &&
+        !isTimeSyncInFlight
       ) {
-        resetToLocalClock();
-        emitCurrentSecond(true);
-        scheduleNextTick();
-        return;
+        refreshTimeSync(false);
       }
       emitCurrentSecond(false);
-    }, 500);
+    }, 250);
 
     const resyncIntervalId = setInterval(() => {
       if (!isCancelled && !isOfflineNow()) {
         refreshTimeSync(false);
       }
-    }, 10 * 1000);
+    }, 15 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'hidden') {
@@ -3397,12 +3464,10 @@ function MainApp() {
 
       refreshTimeSync(true).then((ok) => {
         if (ok || isCancelled || isOfflineNow()) return;
-        [250, 800].forEach((delay) => {
-          const id = setTimeout(() => {
-            if (!isCancelled && !isOfflineNow()) refreshTimeSync(true);
-          }, delay);
-          reconnectTimers.push(id);
-        });
+        const retryId = setTimeout(() => {
+          if (!isCancelled && !isOfflineNow()) refreshTimeSync(true);
+        }, 120);
+        reconnectTimers.push(retryId);
       });
     };
 
