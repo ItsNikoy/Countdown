@@ -1284,8 +1284,18 @@ let timeSyncGeneration = 0;
 let hasActiveServerSync = false;
 let lastObservedWallMs = Date.now();
 let lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+const activeSyncControllers = new Set();
 const MAX_SERVER_SYNC_AGE_MS = 10000;
 const WALL_JUMP_THRESHOLD_MS = 3500;
+
+const abortAllSyncProbes = () => {
+  activeSyncControllers.forEach((controller) => {
+    try {
+      controller.abort();
+    } catch (e) {}
+  });
+  activeSyncControllers.clear();
+};
 
 const isDocumentHidden = () => {
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -1346,6 +1356,7 @@ const setSyncedClockBaseline = (offsetMs, syncedWithServer = false) => {
 const resetToLocalClock = () => {
   timeSyncGeneration += 1;
   isTimeSyncInFlight = false;
+  abortAllSyncProbes();
   serverClockOffsetMs = 0;
   lastServerSyncWallMs = 0;
   hasActiveServerSync = false;
@@ -1356,7 +1367,15 @@ const resetToLocalClock = () => {
 
 const getSyncedNowMs = () => {
   const wallNow = Date.now();
-  if (isOfflineNow() || hasPowerOutageOrSleepJump(wallNow) || !hasActiveServerSync) {
+  if (isOfflineNow()) {
+    serverClockOffsetMs = 0;
+    lastServerSyncWallMs = 0;
+    hasActiveServerSync = false;
+    lastObservedWallMs = wallNow;
+    lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : wallNow;
+    return wallNow;
+  }
+  if (hasPowerOutageOrSleepJump(wallNow) || !hasActiveServerSync) {
     serverClockOffsetMs = 0;
     lastServerSyncWallMs = 0;
     hasActiveServerSync = false;
@@ -1417,6 +1436,7 @@ const syncWithTimeServers = async (forceReset = false) => {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (controller) activeSyncControllers.add(controller);
       const timeoutId = controller ? setTimeout(() => controller.abort(), 750) : null;
       try {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1427,6 +1447,7 @@ const syncWithTimeServers = async (forceReset = false) => {
           signal: controller ? controller.signal : undefined
         });
         if (timeoutId) clearTimeout(timeoutId);
+        if (controller) activeSyncControllers.delete(controller);
         if (!res.ok) break;
         const payload = endpoint.isText ? await res.text() : await res.json();
         const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1449,6 +1470,7 @@ const syncWithTimeServers = async (forceReset = false) => {
         }
       } catch (e) {
         if (timeoutId) clearTimeout(timeoutId);
+        if (controller) activeSyncControllers.delete(controller);
         break;
       }
     }
@@ -3347,9 +3369,12 @@ function MainApp() {
     const handleOffline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
+      timeSyncGeneration += 1;
+      isTimeSyncInFlight = false;
       resetToLocalClock();
-      lastEmittedSec = Math.floor(Date.now() / 1000);
-      emitCurrentSecond(true);
+      const localSec = Math.floor(Date.now() / 1000);
+      lastEmittedSec = localSec;
+      setNow(new Date(localSec * 1000));
       scheduleNextTick();
     };
 
@@ -3736,6 +3761,14 @@ function MainApp() {
           setIsConfettiActiveRef.current?.(false);
         }
       } else if (currentFrameMs < confettiEndTimeRef.current) {
+        const remainingMs = Math.max(0, confettiEndTimeRef.current - currentFrameMs);
+        const fadeStartMs = confettiFadeOutStartRef.current > 0
+          ? confettiFadeOutStartRef.current
+          : confettiEndTimeRef.current - 1500;
+        const fadeDurationMs = Math.max(250, confettiEndTimeRef.current - fadeStartMs);
+        const confettiAlpha = currentFrameMs >= fadeStartMs
+          ? Math.max(0, Math.min(1, remainingMs / fadeDurationMs))
+          : 1;
 
         const gust = Math.sin(currentFrameMs * 0.0012) * 0.65;
 
