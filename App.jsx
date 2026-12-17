@@ -1384,8 +1384,9 @@ const syncWithTimeServers = async (forceReset = false) => {
           const rtt = Math.max(0, t1 - t0);
           if (rtt > 800) continue;
 
-          const estimatedLocalAtResponse = wallStart + rtt / 2;
-          const offset = Math.round(parsed.serverMs - estimatedLocalAtResponse);
+          // Use the same conservative response-path bias on initial sync, resyncs, and reconnections
+          const estimatedServerInstant = wallStart + rtt * 0.65;
+          const offset = Math.round(parsed.serverMs - estimatedServerInstant);
 
           // Allow real clock drift up to +/- 10 seconds while rejecting clearly bogus responses
           if (Math.abs(offset) > 10000) break;
@@ -1437,9 +1438,8 @@ const syncWithTimeServers = async (forceReset = false) => {
     }
 
     if (validSample) {
-      // Apply drift whenever offset is >= 250ms so a ~1.5s ahead clock is pulled right back in sync
-      const cleanOffset = Math.abs(validSample.offset) < 250 ? 0 : validSample.offset;
-      setSyncedClockBaseline(cleanOffset, true);
+      // Apply the measured offset directly on reconnects as well so the clock doesn't sit ahead
+      setSyncedClockBaseline(validSample.offset, true);
       return true;
     }
 
