@@ -2029,10 +2029,16 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     if (!eventTrack) return;
     const currentTrack = activeTrackRef.current;
     if (currentTrack !== 'off') {
-      trackBeforeFullscreenRef.current = currentTrack;
-      if (currentTrack !== eventTrack) {
-        selectTrack(eventTrack, null, true, true);
+      if (currentTrack === eventTrack) {
+        // Already playing this exact track—keep the single loop running without duplicating or resetting
+        trackBeforeFullscreenRef.current = null;
+        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+          audioCtxRef.current.resume().catch(() => {});
+        }
+        return;
       }
+      trackBeforeFullscreenRef.current = currentTrack;
+      selectTrack(eventTrack, null, true, true);
     } else if (!manualTrackOverrideRef.current) {
       trackBeforeFullscreenRef.current = 'spotlight';
       if ((lastPlayTrackRef.current || spotlightTrackRef.current) !== eventTrack) {
