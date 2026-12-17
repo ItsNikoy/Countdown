@@ -1278,45 +1278,97 @@ const computeCountdown = (eventObj, now, targetTimeMode = 'AM') => {
 };
 
 let serverClockOffsetMs = 0;
+let lastServerSyncWallMs = 0;
 let isTimeSyncInFlight = false;
 let timeSyncGeneration = 0;
 let hasActiveServerSync = false;
+let lastObservedWallMs = Date.now();
+let lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+const MAX_SERVER_SYNC_AGE_MS = 10000;
+const WALL_JUMP_THRESHOLD_MS = 3500;
+
+const isDocumentHidden = () => {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    return true;
+  }
+  return false;
+};
 
 const isOfflineNow = () => {
+  if (isDocumentHidden()) {
+    return true;
+  }
   if (typeof navigator !== 'undefined') {
     if (navigator.onLine === false) {
       return true;
     }
     const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (conn && (conn.type === 'none' || conn.downlink === 0)) {
-      return true;
+    if (conn) {
+      if (conn.type === 'none' || conn.downlink === 0 || conn.rtt === 0) {
+        return true;
+      }
+      if (typeof conn.effectiveType === 'string' && conn.effectiveType === 'none') {
+        return true;
+      }
     }
   }
   return false;
 };
 
+const hasPowerOutageOrSleepJump = (wallNow = Date.now()) => {
+  const perfNow = typeof performance !== 'undefined' ? performance.now() : wallNow;
+  const wallDelta = wallNow - lastObservedWallMs;
+  const perfDelta = perfNow - lastObservedPerfMs;
+
+  if (wallDelta < -500 || (wallDelta > WALL_JUMP_THRESHOLD_MS && perfDelta < wallDelta * 0.65)) {
+    lastObservedWallMs = wallNow;
+    lastObservedPerfMs = perfNow;
+    return true;
+  }
+
+  lastObservedWallMs = wallNow;
+  lastObservedPerfMs = perfNow;
+  return false;
+};
+
 const setSyncedClockBaseline = (offsetMs, syncedWithServer = false) => {
-  if (isOfflineNow()) {
+  if (isOfflineNow() || !syncedWithServer || hasPowerOutageOrSleepJump(Date.now())) {
     serverClockOffsetMs = 0;
+    lastServerSyncWallMs = 0;
     hasActiveServerSync = false;
     return;
   }
   serverClockOffsetMs = offsetMs;
-  hasActiveServerSync = syncedWithServer;
+  lastServerSyncWallMs = Date.now();
+  hasActiveServerSync = true;
 };
 
 const resetToLocalClock = () => {
   timeSyncGeneration += 1;
   isTimeSyncInFlight = false;
   serverClockOffsetMs = 0;
+  lastServerSyncWallMs = 0;
   hasActiveServerSync = false;
+  const wallNow = Date.now();
+  lastObservedWallMs = wallNow;
+  lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : wallNow;
 };
 
 const getSyncedNowMs = () => {
-  if (isOfflineNow() || !hasActiveServerSync) {
-    return Date.now();
+  const wallNow = Date.now();
+  if (isOfflineNow() || hasPowerOutageOrSleepJump(wallNow) || !hasActiveServerSync) {
+    serverClockOffsetMs = 0;
+    lastServerSyncWallMs = 0;
+    hasActiveServerSync = false;
+    return wallNow;
   }
-  return Date.now() + serverClockOffsetMs;
+  if (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS) {
+    serverClockOffsetMs = 0;
+    lastServerSyncWallMs = 0;
+    hasActiveServerSync = false;
+    return wallNow;
+  }
+  return wallNow + serverClockOffsetMs;
 };
 
 const TIME_SERVER_ENDPOINTS = [
@@ -1348,7 +1400,7 @@ const TIME_SERVER_ENDPOINTS = [
 ];
 
 const syncWithTimeServers = async (forceReset = false) => {
-  if (isOfflineNow()) {
+  if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
     resetToLocalClock();
     return false;
   }
@@ -1365,7 +1417,7 @@ const syncWithTimeServers = async (forceReset = false) => {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 1200) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 750) : null;
       try {
         const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         const wallStart = Date.now();
@@ -3061,6 +3113,12 @@ function MainApp() {
 
   useEffect(() => {
     const endHour = 15;
+    if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
+      confettiFadeOutStartRef.current = 0;
+      confettiEndTimeRef.current = 0;
+      setIsConfettiActive(false);
+      return;
+    }
 
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
@@ -3177,13 +3235,14 @@ function MainApp() {
 
     const scheduleNextTick = () => {
       clearTimeout(timeoutId);
+      if (isCancelled || isDocumentHidden()) return;
       const syncedMs = getSyncedNowMs();
       const msUntilNextSecond = 1000 - (syncedMs % 1000);
       timeoutId = setTimeout(() => {
-        if (isCancelled) return;
+        if (isCancelled || isDocumentHidden()) return;
         emitCurrentSecond(false);
         scheduleNextTick();
-      }, msUntilNextSecond + 2);
+      }, Math.max(50, msUntilNextSecond + 2));
     };
 
     const refreshTimeSync = (forceReset = false) => {
@@ -3205,41 +3264,61 @@ function MainApp() {
     scheduleNextTick();
     refreshTimeSync(true);
 
-    // Fast 100ms watchdog ensures zero delay on second rollovers or offline/online clock resets
+    // Lightweight 500ms watchdog avoids background timer pileups while keeping offline/local rollback immediate
     heartbeatId = setInterval(() => {
-      if (isCancelled) return;
-      if (isOfflineNow()) {
-        if (hasActiveServerSync || serverClockOffsetMs !== 0) {
-          resetToLocalClock();
-          emitCurrentSecond(true);
-          scheduleNextTick();
-          return;
-        }
-      }
-      emitCurrentSecond(false);
-    }, 100);
-
-    const resyncIntervalId = setInterval(() => refreshTimeSync(false), 10 * 1000);
-
-    const handleVisibilitySync = () => {
-      if (document.visibilityState === 'visible') {
-        if (isOfflineNow()) {
-          resetToLocalClock();
-        }
+      if (isCancelled || isDocumentHidden()) return;
+      const wallNow = Date.now();
+      const jumped = hasPowerOutageOrSleepJump(wallNow);
+      if (isOfflineNow() || jumped) {
+        resetToLocalClock();
         emitCurrentSecond(true);
         scheduleNextTick();
-        refreshTimeSync(true);
+        return;
+      }
+      if (
+        hasActiveServerSync &&
+        (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS)
+      ) {
+        resetToLocalClock();
+        emitCurrentSecond(true);
+        scheduleNextTick();
+        return;
+      }
+      emitCurrentSecond(false);
+    }, 500);
+
+    const resyncIntervalId = setInterval(() => {
+      if (!isCancelled && !isOfflineNow()) {
+        refreshTimeSync(false);
+      }
+    }, 10 * 1000);
+
+    const handleVisibilitySync = () => {
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(timeoutId);
+        reconnectTimers.forEach((id) => clearTimeout(id));
+        reconnectTimers = [];
+        resetToLocalClock();
+      } else if (document.visibilityState === 'visible') {
+        resetToLocalClock();
+        lastEmittedSec = Math.floor(Date.now() / 1000);
+        emitCurrentSecond(true);
+        scheduleNextTick();
+        if (!isOfflineNow()) {
+          refreshTimeSync(true);
+        }
       }
     };
 
     const handlePageShow = (event) => {
       if (event?.persisted || document.visibilityState === 'visible') {
-        if (isOfflineNow()) {
-          resetToLocalClock();
-        }
+        resetToLocalClock();
+        lastEmittedSec = Math.floor(Date.now() / 1000);
         emitCurrentSecond(true);
         scheduleNextTick();
-        refreshTimeSync(true);
+        if (!isOfflineNow()) {
+          refreshTimeSync(true);
+        }
       }
     };
 
@@ -3248,15 +3327,17 @@ function MainApp() {
       reconnectTimers = [];
       // Reset to local wall clock immediately on reconnect so UI updates in 0ms while server probe runs
       resetToLocalClock();
-      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
+      lastEmittedSec = Math.floor(Date.now() / 1000);
       emitCurrentSecond(true);
       scheduleNextTick();
 
+      if (isOfflineNow()) return;
+
       refreshTimeSync(true).then((ok) => {
-        if (ok || isCancelled) return;
-        [150, 500, 1200].forEach((delay) => {
+        if (ok || isCancelled || isOfflineNow()) return;
+        [250, 800].forEach((delay) => {
           const id = setTimeout(() => {
-            if (!isCancelled) refreshTimeSync(true);
+            if (!isCancelled && !isOfflineNow()) refreshTimeSync(true);
           }, delay);
           reconnectTimers.push(id);
         });
@@ -3267,7 +3348,7 @@ function MainApp() {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
       resetToLocalClock();
-      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
+      lastEmittedSec = Math.floor(Date.now() / 1000);
       emitCurrentSecond(true);
       scheduleNextTick();
     };
@@ -3648,13 +3729,13 @@ function MainApp() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const currentFrameMs = getSyncedNowMs();
-      if (currentFrameMs < confettiEndTimeRef.current) {
-        const fadeStart = confettiFadeOutStartRef.current;
-        const fadeEnd = confettiEndTimeRef.current;
-        let confettiAlpha = 1;
-        if (fadeStart > 0 && currentFrameMs >= fadeStart && fadeEnd > fadeStart) {
-          confettiAlpha = Math.max(0, Math.min(1, (fadeEnd - currentFrameMs) / (fadeEnd - fadeStart)));
+      if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
+        confettiFadeOutStartRef.current = 0;
+        confettiEndTimeRef.current = 0;
+        if (isConfettiActiveRef.current) {
+          setIsConfettiActiveRef.current?.(false);
         }
+      } else if (currentFrameMs < confettiEndTimeRef.current) {
 
         const gust = Math.sin(currentFrameMs * 0.0012) * 0.65;
 
