@@ -1456,12 +1456,12 @@ const syncWithTimeServers = async (forceReset = false) => {
   if (!forceReset && isTimeSyncInFlight) {
     return false;
   }
-  if (!forceReset && wallStartSync - lastServerSyncAttemptWallMs < 800) {
+  if (!forceReset && wallStartSync - lastServerSyncAttemptWallMs < 350) {
     return hasActiveServerSync;
   }
   lastServerSyncAttemptWallMs = wallStartSync;
 
-  // Allow forceReset to override a stale in-flight probe so reconnects/tab-returns never wait on old requests
+  // Immediately abort any stale in-flight probes on forceReset so reconnects lock in instantly
   if (forceReset && isTimeSyncInFlight) {
     abortAllSyncProbes();
   }
@@ -1470,107 +1470,67 @@ const syncWithTimeServers = async (forceReset = false) => {
   isTimeSyncInFlight = true;
 
   const probeEndpoint = async (endpoint) => {
-    const samples = [];
-    const maxAttempts = forceReset ? 1 : 2;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      if (requestGen !== timeSyncGeneration || isOfflineNow()) {
+    if (requestGen !== timeSyncGeneration || isOfflineNow()) {
+      return null;
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) activeSyncControllers.add(controller);
+    const timeoutId = controller ? setTimeout(() => controller.abort(), forceReset ? 750 : 1000) : null;
+    try {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const wallStart = Date.now();
+      const sep = endpoint.url.includes('?') ? '&' : '?';
+      const res = await fetch(`${endpoint.url}${sep}_t=${Math.floor(wallStart)}`, {
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+      if (controller) activeSyncControllers.delete(controller);
+      if (!res.ok || isOfflineNow()) {
         return null;
       }
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) activeSyncControllers.add(controller);
-      const timeoutId = controller ? setTimeout(() => controller.abort(), forceReset ? 950 : 1300) : null;
-      try {
-        const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const wallStart = Date.now();
-        const sep = endpoint.url.includes('?') ? '&' : '?';
-        const res = await fetch(`${endpoint.url}${sep}_t=${Math.floor(wallStart)}`, {
-          cache: 'no-store',
-          signal: controller ? controller.signal : undefined
-        });
-        if (timeoutId) clearTimeout(timeoutId);
-        if (controller) activeSyncControllers.delete(controller);
-        if (!res.ok || isOfflineNow()) {
-          break;
+      const payload = endpoint.isText ? await res.text() : await res.json();
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const parsed = endpoint.parse(payload, res);
+
+      if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
+        const rtt = Math.max(0, t1 - t0);
+        if (rtt > 1000) return null;
+
+        // Standard symmetric midpoint (0.5) so the clock doesn't sit ahead
+        const estimatedServerInstant = wallStart + rtt * 0.5;
+        const offset = Math.round(parsed.serverMs - estimatedServerInstant);
+
+        // Allow real clock drift up to +/- 60 seconds while rejecting clearly bogus responses
+        if (Math.abs(offset) > 60000) {
+          return null;
         }
-        const payload = endpoint.isText ? await res.text() : await res.json();
-        const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const parsed = endpoint.parse(payload, res);
 
-        if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
-          const rtt = Math.max(0, t1 - t0);
-          if (rtt > 1300) continue;
-
-          // Use standard symmetric midpoint (0.5) so the clock doesn't sit ahead
-          const estimatedServerInstant = wallStart + rtt * 0.5;
-          const offset = Math.round(parsed.serverMs - estimatedServerInstant);
-
-          // Allow real clock drift up to +/- 60 seconds while rejecting clearly bogus responses
-          if (Math.abs(offset) > 60000) {
-            break;
-          }
-
-          samples.push({ rtt, offset });
-          if (forceReset) break;
-        } else {
-          break;
-        }
-      } catch (e) {
-        if (timeoutId) clearTimeout(timeoutId);
-        if (controller) activeSyncControllers.delete(controller);
-        break;
+        return { rtt, offset };
       }
+      return null;
+    } catch (e) {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (controller) activeSyncControllers.delete(controller);
+      return null;
     }
-    if (samples.length === 0) return null;
-    samples.sort((a, b) => a.rtt - b.rtt);
-    const top = samples.slice(0, Math.min(2, samples.length));
-    const totalWeight = top.reduce((sum, s) => sum + 1 / Math.max(1, s.rtt), 0);
-    const weightedOffset = top.reduce((sum, s) => sum + s.offset * (1 / Math.max(1, s.rtt)), 0) / totalWeight;
-    return { rtt: top[0].rtt, offset: Math.round(weightedOffset) };
   };
 
   try {
-    const validSample = await new Promise((resolve) => {
-      let pending = TIME_SERVER_ENDPOINTS.length;
-      let resolved = false;
-      const collected = [];
-      const fallbackTimer = setTimeout(() => {
-        if (!resolved) {
-          resolved = true;
-          if (isOfflineNow() || collected.length === 0) {
-            resolve(null);
-            return;
-          }
-          collected.sort((a, b) => a.rtt - b.rtt);
-          resolve(collected[0]);
-        }
-      }, forceReset ? 1050 : 1450);
+    let validSample = null;
 
-      TIME_SERVER_ENDPOINTS.forEach((ep) => {
-        probeEndpoint(ep).then((sample) => {
-          if (sample && !isOfflineNow()) {
-            collected.push(sample);
-            if (!resolved && requestGen === timeSyncGeneration) {
-              resolved = true;
-              clearTimeout(fallbackTimer);
-              resolve(sample);
-            }
-          }
-          pending -= 1;
-          if (pending <= 0 && !resolved) {
-            resolved = true;
-            clearTimeout(fallbackTimer);
-            if (isOfflineNow() || collected.length === 0) {
-              resolve(null);
-              return;
-            }
-            collected.sort((a, b) => a.rtt - b.rtt);
-            const best = collected.slice(0, Math.min(2, collected.length));
-            const avgOffset = Math.round(best.reduce((s, item) => s + item.offset, 0) / best.length);
-            resolve({ rtt: best[0].rtt, offset: avgOffset });
-          }
-        });
-      });
-    });
+    // 1. Primary: time.io
+    validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[0]);
+
+    // 2. Secondary: timeapi.io (if primary failed)
+    if (!validSample && requestGen === timeSyncGeneration && !isOfflineNow()) {
+      validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[1]);
+    }
+
+    // 3. Fallback: worldtimeapi.org (only if both primary and secondary are down)
+    if (!validSample && requestGen === timeSyncGeneration && !isOfflineNow()) {
+      validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[2]);
+    }
 
     if (requestGen !== timeSyncGeneration || isOfflineNow()) {
       resetToLocalClock();
@@ -2937,9 +2897,9 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
               animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
               boxShadow: '0 0 12px rgba(56, 189, 248, 0.4), 0 0 16px rgba(244, 63, 94, 0.3), 0 0 12px rgba(16, 185, 129, 0.3)'
             }}
-            className="px-3 py-1 rounded-xl !text-white font-semibold text-xs transition transform hover:scale-[1.03] flex items-center space-x-1 shrink-0"
+            className="px-3 py-1 rounded-xl !text-white font-semibold text-xs transition-all duration-200 ease-out transform hover:scale-110 hover:-translate-y-0.5 hover:brightness-125 hover:shadow-[0_0_24px_rgba(56,189,248,0.85),0_0_28px_rgba(244,63,94,0.75)] active:scale-95 flex items-center space-x-1 shrink-0"
           >
-            <IconMaximize className="w-3 h-3 !text-white shrink-0" />
+            <IconMaximize className="w-3 h-3 !text-white shrink-0 transition-transform duration-200 group-hover:scale-110" />
             <span className="!text-white">Fullscreen</span>
           </button>
         </div>
@@ -3454,7 +3414,7 @@ function MainApp() {
     const handleOnline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
-      // Reset to local wall clock immediately on reconnect so UI updates in 0ms while server probe runs
+      // Keep UI running immediately while racing all time servers with zero delay
       resetToLocalClock();
       lastEmittedSec = Math.floor(Date.now() / 1000);
       emitCurrentSecond(true);
@@ -3466,7 +3426,7 @@ function MainApp() {
         if (ok || isCancelled || isOfflineNow()) return;
         const retryId = setTimeout(() => {
           if (!isCancelled && !isOfflineNow()) refreshTimeSync(true);
-        }, 120);
+        }, 60);
         reconnectTimers.push(retryId);
       });
     };
@@ -4984,7 +4944,7 @@ function MainApp() {
                       animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
                       boxShadow: '0 0 18px rgba(56, 189, 248, 0.45), 0 0 22px rgba(244, 63, 94, 0.35), 0 0 18px rgba(16, 185, 129, 0.35)'
                     }}
-                    className="px-5 py-2.5 rounded-xl !text-white font-bold text-xs sm:text-sm transition transform hover:scale-[1.02] flex items-center space-x-2"
+                    className="px-5 py-2.5 rounded-xl !text-white font-bold text-xs sm:text-sm transition-all duration-200 ease-out transform hover:scale-110 hover:-translate-y-1 hover:brightness-125 hover:shadow-[0_0_28px_rgba(56,189,248,0.9),0_0_32px_rgba(244,63,94,0.8)] active:scale-95 flex items-center space-x-2"
                   >
                     <IconMaximize className="w-4 h-4 !text-white" />
                     <span className="!text-white">Fullscreen View</span>
