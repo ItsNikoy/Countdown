@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useId } from 'react';
 import ReactDOM from 'react-dom';
 
 const IconSparkles = ({ className = 'w-5 h-5' }) => (
@@ -8,7 +8,8 @@ const IconSparkles = ({ className = 'w-5 h-5' }) => (
 );
 
 const IconCalendar = ({ className = 'w-5 h-5' }) => {
-  const gradId = 'fpCalendarGrad';
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradId = `fpCalendarGrad-${uid}`;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -65,11 +66,12 @@ const IconCalendar = ({ className = 'w-5 h-5' }) => {
 };
 
 const IconClock = ({ className = 'w-5 h-5', date }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const d = date || new Date(getSyncedNowMs());
   const secDeg = d.getSeconds() * 6;
   const minDeg = d.getMinutes() * 6 + d.getSeconds() * 0.1;
   const hourDeg = ((d.getHours() % 12) + d.getMinutes() / 60) * 30;
-  const gradId = 'fpClockGrad';
+  const gradId = `fpClockGrad-${uid}`;
 
   const toEndpoint = (deg, length) => {
     const rad = ((deg - 90) * Math.PI) / 180;
@@ -95,18 +97,46 @@ const IconClock = ({ className = 'w-5 h-5', date }) => {
       style={{ filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.7)) drop-shadow(0 0 10px rgba(244, 63, 94, 0.55))' }}
     >
       <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="35%" stopColor="#f59e0b" />
-          <stop offset="70%" stopColor="#f43f5e" />
-          <stop offset="100%" stopColor="#10b981" />
+        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24">
+          <stop offset="0%" stopColor="#38bdf8">
+            <animate
+              attributeName="stop-color"
+              values="#38bdf8;#f59e0b;#f43f5e;#10b981;#38bdf8"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="35%" stopColor="#f59e0b">
+            <animate
+              attributeName="stop-color"
+              values="#f59e0b;#f43f5e;#10b981;#38bdf8;#f59e0b"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="70%" stopColor="#f43f5e">
+            <animate
+              attributeName="stop-color"
+              values="#f43f5e;#10b981;#38bdf8;#f59e0b;#f43f5e"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
+          <stop offset="100%" stopColor="#10b981">
+            <animate
+              attributeName="stop-color"
+              values="#10b981;#38bdf8;#f59e0b;#f43f5e;#10b981"
+              dur="6s"
+              repeatCount="indefinite"
+            />
+          </stop>
         </linearGradient>
       </defs>
       <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="12" x2={hourTip.x} y2={hourTip.y} stroke="#38bdf8" strokeWidth="2.2" />
-      <line x1="12" y1="12" x2={minTip.x} y2={minTip.y} stroke="#f59e0b" strokeWidth="2" />
-      <line x1="12" y1="12" x2={secTip.x} y2={secTip.y} stroke="#f43f5e" strokeWidth="1.4" />
-      <circle cx="12" cy="12" r="1.3" fill="#10b981" stroke="none" />
+      <line x1="12" y1="12" x2={hourTip.x} y2={hourTip.y} stroke={`url(#${gradId})`} strokeWidth="2.2" />
+      <line x1="12" y1="12" x2={minTip.x} y2={minTip.y} stroke={`url(#${gradId})`} strokeWidth="2" />
+      <line x1="12" y1="12" x2={secTip.x} y2={secTip.y} stroke={`url(#${gradId})`} strokeWidth="1.4" />
+      <circle cx="12" cy="12" r="1.3" fill={`url(#${gradId})`} stroke="none" />
     </svg>
   );
 };
@@ -1250,13 +1280,40 @@ const computeCountdown = (eventObj, now, targetTimeMode = 'AM') => {
 let serverClockOffsetMs = 0;
 let isTimeSyncInFlight = false;
 let timeSyncGeneration = 0;
+let hasActiveServerSync = false;
 
-const setSyncedClockBaseline = (offsetMs) => {
+const isOfflineNow = () => {
+  if (typeof navigator !== 'undefined') {
+    if (navigator.onLine === false) {
+      return true;
+    }
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && (conn.type === 'none' || conn.downlink === 0)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const setSyncedClockBaseline = (offsetMs, syncedWithServer = false) => {
+  if (isOfflineNow()) {
+    serverClockOffsetMs = 0;
+    hasActiveServerSync = false;
+    return;
+  }
   serverClockOffsetMs = offsetMs;
+  hasActiveServerSync = syncedWithServer;
+};
+
+const resetToLocalClock = () => {
+  timeSyncGeneration += 1;
+  isTimeSyncInFlight = false;
+  serverClockOffsetMs = 0;
+  hasActiveServerSync = false;
 };
 
 const getSyncedNowMs = () => {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (isOfflineNow() || !hasActiveServerSync) {
     return Date.now();
   }
   return Date.now() + serverClockOffsetMs;
@@ -1291,10 +1348,8 @@ const TIME_SERVER_ENDPOINTS = [
 ];
 
 const syncWithTimeServers = async (forceReset = false) => {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    timeSyncGeneration += 1;
-    isTimeSyncInFlight = false;
-    setSyncedClockBaseline(0);
+  if (isOfflineNow()) {
+    resetToLocalClock();
     return false;
   }
   if (!forceReset && isTimeSyncInFlight) {
@@ -1306,7 +1361,7 @@ const syncWithTimeServers = async (forceReset = false) => {
   const probeEndpoint = async (endpoint) => {
     const samples = [];
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      if (requestGen !== timeSyncGeneration || isOfflineNow()) {
         return null;
       }
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1359,11 +1414,11 @@ const syncWithTimeServers = async (forceReset = false) => {
       const collected = [];
       TIME_SERVER_ENDPOINTS.forEach((ep) => {
         probeEndpoint(ep).then((sample) => {
-          if (sample) collected.push(sample);
+          if (sample && !isOfflineNow()) collected.push(sample);
           pending -= 1;
           if (pending <= 0 && !resolved) {
             resolved = true;
-            if (collected.length === 0) {
+            if (isOfflineNow() || collected.length === 0) {
               resolve(null);
               return;
             }
@@ -1376,19 +1431,19 @@ const syncWithTimeServers = async (forceReset = false) => {
       });
     });
 
-    if (requestGen !== timeSyncGeneration || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-      setSyncedClockBaseline(0);
+    if (requestGen !== timeSyncGeneration || isOfflineNow()) {
+      resetToLocalClock();
       return false;
     }
 
     if (validSample) {
       // Apply drift whenever offset is >= 250ms so a ~1.5s ahead clock is pulled right back in sync
       const cleanOffset = Math.abs(validSample.offset) < 250 ? 0 : validSample.offset;
-      setSyncedClockBaseline(cleanOffset);
+      setSyncedClockBaseline(cleanOffset, true);
       return true;
     }
 
-    setSyncedClockBaseline(0);
+    resetToLocalClock();
     return false;
   } finally {
     if (requestGen === timeSyncGeneration) {
@@ -1759,6 +1814,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     }
   }, []);
 
+  const startLookaheadAudioLoopRef = useRef(null);
+
   const selectTrack = useCallback((trackId, toastMsg, isAutoSwitch = false, keepAutoSwitch = false) => {
     if (!isAutoSwitch) {
       hasUserInteractedRef.current = true;
@@ -1792,12 +1849,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       const ctx = audioCtxRef.current;
       if (ctx && ctx.state === 'running') {
         setIsAudioActuallyPlaying(true);
+        startLookaheadAudioLoopRef.current?.(trackId, 0);
       } else {
         setIsAudioActuallyPlaying(false);
         if (ctx && ctx.state === 'suspended') {
           ctx.resume().then(() => {
-            if (activeTrackRef.current !== 'off' && audioCtxRef.current?.state === 'running') {
+            if (activeTrackRef.current === trackId && audioCtxRef.current?.state === 'running') {
               setIsAudioActuallyPlaying(true);
+              startLookaheadAudioLoopRef.current?.(trackId, 0);
             }
           }).catch(() => {});
         }
@@ -1873,7 +1932,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const seekTrackRef = useRef(null);
   const cycleTrackRef = useRef(null);
-  const startLookaheadAudioLoopRef = useRef(null);
   const isScrubbingRef = useRef(false);
   const resumeTrackRef = useRef(resumeTrack);
   resumeTrackRef.current = resumeTrack;
@@ -2731,6 +2789,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 });
 
 function MainApp() {
+  const [now, setNow] = useState(() => new Date(getSyncedNowMs()));
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('earliest');
@@ -2769,12 +2828,13 @@ function MainApp() {
   });
   const [openChimeMenuLocation, setOpenChimeMenuLocation] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isConfettiActive, setIsConfettiActive] = useState(false);
   const [isKilled, setIsKilled] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [now, setNow] = useState(() => new Date(getSyncedNowMs()));
-  const [isConfettiActive, setIsConfettiActive] = useState(false);
   const isConfettiActiveRef = useRef(isConfettiActive);
   isConfettiActiveRef.current = isConfettiActive;
+  const setIsConfettiActiveRef = useRef(setIsConfettiActive);
+  setIsConfettiActiveRef.current = setIsConfettiActive;
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -3121,6 +3181,12 @@ function MainApp() {
     };
 
     const refreshTimeSync = (forceReset = false) => {
+      if (isOfflineNow()) {
+        resetToLocalClock();
+        emitCurrentSecond(true);
+        scheduleNextTick();
+        return Promise.resolve(false);
+      }
       return syncWithTimeServers(forceReset).then((ok) => {
         if (isCancelled) return false;
         emitCurrentSecond(true);
@@ -3136,11 +3202,13 @@ function MainApp() {
     // Fast 100ms watchdog ensures zero delay on second rollovers or offline/online clock resets
     heartbeatId = setInterval(() => {
       if (isCancelled) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false && serverClockOffsetMs !== 0) {
-        setSyncedClockBaseline(0);
-        emitCurrentSecond(true);
-        scheduleNextTick();
-        return;
+      if (isOfflineNow()) {
+        if (hasActiveServerSync || serverClockOffsetMs !== 0) {
+          resetToLocalClock();
+          emitCurrentSecond(true);
+          scheduleNextTick();
+          return;
+        }
       }
       emitCurrentSecond(false);
     }, 100);
@@ -3149,6 +3217,9 @@ function MainApp() {
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
+        if (isOfflineNow()) {
+          resetToLocalClock();
+        }
         emitCurrentSecond(true);
         scheduleNextTick();
         refreshTimeSync(true);
@@ -3157,6 +3228,9 @@ function MainApp() {
 
     const handlePageShow = (event) => {
       if (event?.persisted || document.visibilityState === 'visible') {
+        if (isOfflineNow()) {
+          resetToLocalClock();
+        }
         emitCurrentSecond(true);
         scheduleNextTick();
         refreshTimeSync(true);
@@ -3167,7 +3241,8 @@ function MainApp() {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
       // Reset to local wall clock immediately on reconnect so UI updates in 0ms while server probe runs
-      setSyncedClockBaseline(0);
+      resetToLocalClock();
+      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
       emitCurrentSecond(true);
       scheduleNextTick();
 
@@ -3185,16 +3260,15 @@ function MainApp() {
     const handleOffline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
-      timeSyncGeneration += 1;
-      isTimeSyncInFlight = false;
-      setSyncedClockBaseline(0);
+      resetToLocalClock();
+      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
       emitCurrentSecond(true);
       scheduleNextTick();
     };
 
     const conn = typeof navigator !== 'undefined' ? navigator.connection : null;
     const handleConnectionChange = () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      if (!isOfflineNow()) {
         handleOnline();
       } else {
         handleOffline();
@@ -3327,7 +3401,7 @@ function MainApp() {
       else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     ctx.closePath();
-    ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = '#ffffff';
     ctx.fill();
   };
 
@@ -3490,21 +3564,22 @@ function MainApp() {
     };
 
     const spawnBurst = (clientX, clientY) => {
+      const burstDotColors = ['#38bdf8', '#f59e0b', '#f43f5e', '#10b981', '#a855f7'];
       for (let i = 0; i < 20; i++) {
         if (extraBurstParticles.length >= MAX_BURST_PARTICLES) {
           extraBurstParticles.shift();
         }
-        const angle = Math.random() * Math.PI * 2;
-        const speed = Math.random() * 5 + 2;
+        const angle = (Math.PI * 2 * i) / 20 + (Math.random() - 0.5) * 0.25;
+        const speed = Math.random() * 4.5 + 1.8;
         extraBurstParticles.push({
           x: clientX,
           y: clientY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          radius: Math.random() * 4 + 2,
+          radius: Math.random() * 3.5 + 2,
           life: 1,
-          decay: Math.random() * 0.015 + 0.008,
-          color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
+          decay: Math.random() * 0.018 + 0.01,
+          color: burstDotColors[i % burstDotColors.length]
         });
       }
     };
@@ -3617,7 +3692,9 @@ function MainApp() {
           ctx.restore();
         });
       } else if (isConfettiActiveRef.current) {
-        setIsConfettiActive(false);
+        confettiFadeOutStartRef.current = 0;
+        confettiEndTimeRef.current = 0;
+        setIsConfettiActiveRef.current?.(false);
       }
 
       const targetMode = effectiveFxModeRef.current;
@@ -4193,10 +4270,10 @@ function MainApp() {
               <IconSparkles className="w-5 h-5 animate-pulse text-white" />
             </div>
             <div>
-              <h1 className="font-serif font-bold text-lg md:text-xl tracking-tight bg-gradient-to-r from-amber-500 via-rose-500 to-emerald-500 bg-clip-text text-transparent">
+              <h1 className="font-serif font-bold text-lg md:text-xl tracking-tight fp-four-color-clock">
                 Festive Pulse
               </h1>
-              <p className="text-[11px] text-slate-400 font-medium">Holiday Countdown Dashboard</p>
+              <p className="text-[11px] font-semibold fp-four-color-clock">Holiday Countdown Dashboard</p>
             </div>
             <div
               aria-label="Current local time"
