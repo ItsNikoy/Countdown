@@ -1726,6 +1726,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const [activeTrack, setActiveTrack] = useState('off');
   const [isAudioActuallyPlaying, setIsAudioActuallyPlaying] = useState(false);
   const [playbackTime, setPlaybackTime] = useState(0);
+  const [isScrubbingState, setIsScrubbingState] = useState(false);
   const activeTrackRef = useRef('off');
   const spotlightTrackRef = useRef(spotlightTrack);
   spotlightTrackRef.current = spotlightTrack;
@@ -2007,6 +2008,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   const seekTrackRef = useRef(null);
   const cycleTrackRef = useRef(null);
   const isScrubbingRef = useRef(false);
+  const scrubPreviewTimeRef = useRef(0);
   const resumeTrackRef = useRef(resumeTrack);
   resumeTrackRef.current = resumeTrack;
   const pauseTrackRef = useRef(pauseTrack);
@@ -2017,7 +2019,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     hasUserInteractedRef.current = true;
     manualTrackOverrideRef.current = true;
     trackBeforeFullscreenRef.current = null;
-    isScrubbingRef.current = false;
     const fallbackTrack = spotlightTrackRef.current || 'ambient';
     const currentId = activeTrackRef.current === 'off'
       ? (lastPlayTrackRef.current || fallbackTrack)
@@ -2026,11 +2027,15 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const safeTarget = Number.isFinite(targetSeconds) ? targetSeconds : 0;
     const clamped = Math.min(Math.max(0, safeTarget), Math.max(0, dur - 0.05));
 
+    scrubPreviewTimeRef.current = clamped;
     pausedElapsedRef.current = clamped;
     setPlaybackTime(clamped);
     updateMediaPositionState(activeTrackRef.current, false);
 
     if (!commitAudio) return;
+
+    isScrubbingRef.current = false;
+    setIsScrubbingState(false);
 
     if (currentId === 'song' || currentId === 'halloween' || currentId === 'timed') {
       const melody = currentId === 'song'
@@ -2074,8 +2079,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   }, [updateMediaPositionState]);
 
   const setScrubbing = useCallback((scrubbing) => {
-    isScrubbingRef.current = Boolean(scrubbing);
-  }, []);
+    const next = Boolean(scrubbing);
+    isScrubbingRef.current = next;
+    setIsScrubbingState(next);
+    if (next) {
+      scrubPreviewTimeRef.current = getCurrentPosition(activeTrackRef.current);
+      setPlaybackTime(scrubPreviewTimeRef.current);
+    }
+  }, [getCurrentPosition]);
 
   const clearFullscreenTrackRestore = useCallback(() => {
     trackBeforeFullscreenRef.current = null;
@@ -2522,6 +2533,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   return {
     activeTrack,
     isAudioActuallyPlaying,
+    isScrubbing: isScrubbingState,
+    scrubPreviewTimeRef,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -3019,6 +3032,8 @@ function MainApp() {
   const {
     activeTrack,
     isAudioActuallyPlaying,
+    isScrubbing,
+    scrubPreviewTimeRef,
     playbackTime,
     trackDuration,
     displayTrackId,
@@ -3032,40 +3047,46 @@ function MainApp() {
     clearFullscreenTrackRestore
   } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
 
-  const handleSelectTrack = useCallback((trackId, msg) => {
-    clearFullscreenTrackRestore();
-    selectTrack(trackId, msg, false, false);
-    setOpenChimeMenuLocation(null);
-  }, [clearFullscreenTrackRestore, selectTrack]);
-  const handleActivateKillSwitch = useCallback(() => {
-    selectTrack('off', null, false, false);
-    setIsConfettiActive(false);
-    setIsSettingsOpen(false);
-    setOpenChimeMenuLocation(null);
-    setFullscreenEventId(null);
-    if (typeof document !== 'undefined') {
-      document.body.style.overflow = '';
+  const [scrubSliderValue, setScrubSliderValue] = useState(0);
+  useEffect(() => {
+    if (!isScrubbing) {
+      setScrubSliderValue(Math.min(playbackTime, trackDuration));
     }
-    setIsKilled(true);
-  }, [selectTrack]);
+  }, [isScrubbing, playbackTime, trackDuration]);
+
+  const commitScrubValue = useCallback((rawVal) => {
+    const parsed = parseFloat(rawVal);
+    const targetVal = Number.isFinite(parsed) ? parsed : scrubPreviewTimeRef.current;
+    setScrubSliderValue(Math.min(Math.max(0, targetVal), Math.max(0, trackDuration - 0.05)));
+    seekTrack(targetVal, true);
+  }, [scrubPreviewTimeRef, seekTrack, trackDuration]);
+
+  useEffect(() => {
+    if (!isScrubbing) return;
+    const handleWindowRelease = () => {
+      commitScrubValue(scrubPreviewTimeRef.current);
+    };
+    window.addEventListener('pointerup', handleWindowRelease);
+    window.addEventListener('pointercancel', handleWindowRelease);
+    window.addEventListener('mouseup', handleWindowRelease);
+    window.addEventListener('touchend', handleWindowRelease);
+    window.addEventListener('touchcancel', handleWindowRelease);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowRelease);
+      window.removeEventListener('pointercancel', handleWindowRelease);
+      window.removeEventListener('mouseup', handleWindowRelease);
+      window.removeEventListener('touchend', handleWindowRelease);
+      window.removeEventListener('touchcancel', handleWindowRelease);
+    };
+  }, [isScrubbing, commitScrubValue, scrubPreviewTimeRef]);
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
+    const nowMs = getSyncedNowMs();
     setIsConfettiActive((prev) => {
-      const nowMs = getSyncedNowMs();
-      const isAlreadyFadingOut = prev && confettiFadeOutStartRef.current > 0 && nowMs >= confettiFadeOutStartRef.current;
-      if (prev && !isAlreadyFadingOut) {
-        confettiFadeOutStartRef.current = nowMs;
-        confettiEndTimeRef.current = nowMs + 900;
-        const curNow = nowRef.current;
-        const curMode = targetTimeModeRef.current;
-        const activeWindow = HOLIDAY_CATALOG.find((ev) => {
-          const base = getDynamicHolidayDateForYear(ev, curNow.getFullYear());
-          if (curNow.getMonth() !== base.getMonth() || curNow.getDate() !== base.getDate()) return false;
-          const startHour = ev.isDST ? 2 : curMode === 'PM' ? 12 : 0;
-          return curNow.getHours() >= startHour && curNow.getHours() < 15;
-        });
-        if (activeWindow) {
-          dismissedHolidayWindowRef.current = `${activeWindow.id}-${curNow.getFullYear()}-${curNow.getMonth()}-${curNow.getDate()}`;
+      if (prev) {
+        if (confettiEndTimeRef.current > 0 && nowMs < confettiEndTimeRef.current) {
+          confettiFadeOutStartRef.current = nowMs;
+          confettiEndTimeRef.current = nowMs + 1500;
         }
         triggerToast('Confetti stopping...');
         return prev;
@@ -3078,6 +3099,18 @@ function MainApp() {
       return true;
     });
   }, [triggerToast]);
+
+  const handleActivateKillSwitch = useCallback(() => {
+    setIsSettingsOpen(false);
+    setOpenChimeMenuLocation(null);
+    setFullscreenEventId(null);
+    setIsExitingFullscreen(false);
+    confettiFadeOutStartRef.current = 0;
+    confettiEndTimeRef.current = 0;
+    setIsConfettiActive(false);
+    selectTrack('off', null, false, false);
+    setIsKilled(true);
+  }, [selectTrack]);
 
   const filteredEvents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -3203,6 +3236,12 @@ function MainApp() {
       setIsExitingFullscreen(false);
     }, 580);
   }, [fullscreenEventId, isExitingFullscreen, restoreTrackAfterFullscreen, spotlightDefaultTrack]);
+
+  const handleSelectTrack = useCallback((trackId, toastMsg) => {
+    setOpenChimeMenuLocation(null);
+    selectTrack(trackId, toastMsg, false, false);
+  }, [selectTrack]);
+
   useEffect(() => {
     const handleClickOutside = (e) => {
       const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
@@ -4693,20 +4732,72 @@ function MainApp() {
                             min={0}
                             max={trackDuration}
                             step={0.01}
-                            value={Math.min(playbackTime, trackDuration)}
-                            onPointerDown={() => setScrubbing(true)}
-                            onChange={(e) => seekTrack(parseFloat(e.target.value), false)}
-                            onPointerUp={(e) => {
-                              setScrubbing(false);
-                              seekTrack(parseFloat(e.currentTarget.value), true);
+                            value={isScrubbing ? scrubSliderValue : Math.min(playbackTime, trackDuration)}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              const startVal = parseFloat(e.currentTarget.value);
+                              setScrubbing(true);
+                              if (Number.isFinite(startVal)) {
+                                scrubPreviewTimeRef.current = startVal;
+                                setScrubSliderValue(startVal);
+                              }
                             }}
-                            onPointerCancel={() => setScrubbing(false)}
-                            onKeyUp={(e) => seekTrack(parseFloat(e.currentTarget.value), true)}
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              const startVal = parseFloat(e.currentTarget.value);
+                              setScrubbing(true);
+                              if (Number.isFinite(startVal)) {
+                                scrubPreviewTimeRef.current = startVal;
+                                setScrubSliderValue(startVal);
+                              }
+                            }}
+                            onTouchStart={(e) => {
+                              e.stopPropagation();
+                              const startVal = parseFloat(e.currentTarget.value);
+                              setScrubbing(true);
+                              if (Number.isFinite(startVal)) {
+                                scrubPreviewTimeRef.current = startVal;
+                                setScrubSliderValue(startVal);
+                              }
+                            }}
+                            onChange={(e) => {
+                              const nextVal = parseFloat(e.target.value);
+                              if (!isScrubbing) setScrubbing(true);
+                              if (Number.isFinite(nextVal)) {
+                                scrubPreviewTimeRef.current = nextVal;
+                                setScrubSliderValue(nextVal);
+                              }
+                            }}
+                            onInput={(e) => {
+                              const nextVal = parseFloat(e.currentTarget.value);
+                              if (!isScrubbing) setScrubbing(true);
+                              if (Number.isFinite(nextVal)) {
+                                scrubPreviewTimeRef.current = nextVal;
+                                setScrubSliderValue(nextVal);
+                              }
+                            }}
+                            onPointerUp={(e) => {
+                              e.stopPropagation();
+                              commitScrubValue(e.currentTarget.value);
+                            }}
+                            onMouseUp={(e) => {
+                              e.stopPropagation();
+                              commitScrubValue(e.currentTarget.value);
+                            }}
+                            onTouchEnd={(e) => {
+                              e.stopPropagation();
+                              commitScrubValue(e.currentTarget.value);
+                            }}
+                            onKeyUp={(e) => {
+                              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End') {
+                                commitScrubValue(e.currentTarget.value);
+                              }
+                            }}
                             className="fp-scrubber w-full cursor-pointer accent-amber-500 bg-slate-700/60"
                           />
                         </div>
                         <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400">
-                          <span>{formatTrackTime(playbackTime)}</span>
+                          <span>{formatTrackTime(isScrubbing ? scrubSliderValue : playbackTime)}</span>
                           <span>{formatTrackTime(trackDuration)}</span>
                         </div>
                       </div>
