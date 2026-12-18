@@ -181,8 +181,6 @@ const IconPartyPopper = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
-const IconParty = IconPartyPopper;
-
 const IconGlobe = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <circle cx="12" cy="12" r="10" />
@@ -491,6 +489,14 @@ const MobileScrollWheel = React.memo(({
       }
 
       let mo;
+      let moDebounceTimer = null;
+      const scheduleMoMeasure = () => {
+        if (moDebounceTimer) return;
+        moDebounceTimer = setTimeout(() => {
+          moDebounceTimer = null;
+          onMeasure();
+        }, 80);
+      };
       if (typeof MutationObserver !== 'undefined') {
         mo = new MutationObserver(() => {
           if (ro) {
@@ -501,15 +507,16 @@ const MobileScrollWheel = React.memo(({
               }
             });
           }
-          onMeasure();
+          scheduleMoMeasure();
         });
-        mo.observe(el, { childList: true, subtree: true, attributes: true });
+        mo.observe(el, { childList: true, subtree: true });
       }
 
       cleanupFns.push(() => {
         cancelAnimationFrame(rafId);
         clearTimeout(settleTimer1);
         clearTimeout(settleTimer2);
+        if (moDebounceTimer) clearTimeout(moDebounceTimer);
         if (scrollGlowTimer) clearTimeout(scrollGlowTimer);
         el.removeEventListener('scroll', onScroll);
         el.removeEventListener('wheel', onMeasure);
@@ -793,7 +800,7 @@ const getInfiniteDiwali = (year) => {
     const istSunsetAligned = new Date(nm.getTime() + 5.5 * 3600000 - 6 * 3600000);
     const m = istSunsetAligned.getUTCMonth();
     const d = istSunsetAligned.getUTCDate();
-    if (istSunsetAligned.getUTCFullYear() === year && ((m === 9 && d >= 10) || m === 10 || (m === 11 && d <= 5))) {
+    if (istSunsetAligned.getUTCFullYear() === year && ((m === 9 && d >= 10) || (m === 10 && d <= 5))) {
       return new Date(year, m, d, 0, 0, 0, 0);
     }
   }
@@ -822,6 +829,10 @@ const getDynamicHolidayDateForYear = (eventObj, year) => {
       const diff = dayOfWeek === 1 ? 7 : (dayOfWeek + 6) % 7;
       return new Date(year, 4, 25 - diff, 0, 0, 0, 0);
     }
+    case 'mothers-day':
+      return getNthWeekdayOfMonth(year, 4, 0, 2);
+    case 'fathers-day':
+      return getNthWeekdayOfMonth(year, 5, 0, 3);
     case 'summer-solstice':
       return getAstronomicalSolsticeDate(year, false);
     case 'autumn-equinox':
@@ -951,6 +962,18 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-purple-950 via-slate-900 to-amber-950'
   },
   {
+    id: 'easter',
+    title: 'Easter Sunday',
+    category: 'global',
+    rule: 'easter',
+    icon: 'Sparkles',
+    defaultTrack: 'ambient',
+    defaultFx: 'petals',
+    description: 'A joyful spring celebration of renewal, egg hunts, blossoms, and family gatherings.',
+    quote: 'Easter spells out beauty, the rare beauty of new life.',
+    themeBg: 'from-fuchsia-950 via-slate-900 to-emerald-950'
+  },
+  {
     id: 'earth-day',
     title: 'Earth Day',
     category: 'global',
@@ -964,6 +987,18 @@ const HOLIDAY_CATALOG = [
     themeBg: 'from-emerald-950 via-slate-900 to-blue-950'
   },
   {
+    id: 'mothers-day',
+    title: "Mother's Day",
+    category: 'global',
+    rule: 'mothers-day',
+    icon: 'Heart',
+    defaultTrack: 'ambient',
+    defaultFx: 'petals',
+    description: 'Celebrating mothers, grandmothers, and maternal figures with love and gratitude.',
+    quote: 'A mother’s love is the heart of the home.',
+    themeBg: 'from-pink-950 via-slate-900 to-rose-950'
+  },
+  {
     id: 'victoria-day',
     title: 'Victoria Day',
     category: 'global',
@@ -974,6 +1009,18 @@ const HOLIDAY_CATALOG = [
     description: "Celebrating Sovereign Queen Victoria's birthday, marking the unofficial kickoff of summer with fireworks, outdoor gatherings, and long weekend festivities.",
     quote: 'May the sun shine warm upon your face and laughter light your holiday.',
     themeBg: 'from-indigo-950 via-purple-900 to-slate-950'
+  },
+  {
+    id: 'fathers-day',
+    title: "Father's Day",
+    category: 'global',
+    rule: 'fathers-day',
+    icon: 'Heart',
+    defaultTrack: 'ambient',
+    defaultFx: 'stars',
+    description: 'Honoring fathers, grandfathers, and father figures for their guidance, strength, and care.',
+    quote: 'A father is someone you look up to no matter how tall you grow.',
+    themeBg: 'from-sky-950 via-slate-900 to-blue-950'
   },
   {
     id: 'midsummer',
@@ -1217,7 +1264,7 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
   );
 
   if (isDST) {
-    return new Date(new Date(target.getFullYear(), target.getMonth(), target.getDate(), 1, 59, 59, 999).getTime() + 1);
+    return new Date(target.getFullYear(), target.getMonth(), target.getDate(), 2, 0, 0, 0);
   }
 
   if (targetTimeMode === 'PM') {
@@ -1248,21 +1295,24 @@ const getNextTargetDate = (eventObj, now, targetTimeMode = 'AM') => {
 };
 
 const computeCountdown = (eventObj, now, targetTimeMode = 'AM') => {
-  const currentYear = now.getFullYear();
+  const nowMs = getSyncedSecondMs(now.getTime());
+  const effectiveNow = new Date(nowMs);
+  const currentYear = effectiveNow.getFullYear();
   const baseDateThisYear = getDynamicHolidayDateForYear(eventObj, currentYear);
   const todayTarget = applyTargetTimeOfDay(baseDateThisYear, eventObj, targetTimeMode);
-  const nowSecMs = Math.floor(now.getTime() / 1000) * 1000;
 
   if (
-    now.getMonth() === baseDateThisYear.getMonth() &&
-    now.getDate() === baseDateThisYear.getDate() &&
-    nowSecMs >= todayTarget.getTime()
+    effectiveNow.getMonth() === baseDateThisYear.getMonth() &&
+    effectiveNow.getDate() === baseDateThisYear.getDate() &&
+    nowMs >= todayTarget.getTime() &&
+    nowMs < todayTarget.getTime() + 86400000
   ) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0, isToday: true, targetDate: todayTarget };
   }
 
-  const nextTarget = getNextTargetDate(eventObj, now, targetTimeMode);
-  const totalSecs = Math.round((nextTarget.getTime() - nowSecMs) / 1000);
+  const nextTarget = getNextTargetDate(eventObj, effectiveNow, targetTimeMode);
+  const diffMs = nextTarget.getTime() - nowMs;
+  const totalSecs = Math.floor(diffMs / 1000);
   if (totalSecs <= 0) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0, isToday: true, targetDate: nextTarget };
   }
@@ -1298,176 +1348,107 @@ const abortAllSyncProbes = () => {
   activeSyncControllers.clear();
 };
 
-const isDocumentHidden = () => {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-    return true;
-  }
-  return false;
+const isOfflineNow = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+const isDocumentHidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+const resetToLocalClock = () => {
+  abortAllSyncProbes();
+  serverClockOffsetMs = 0;
+  hasActiveServerSync = false;
+  lastServerSyncWallMs = 0;
 };
 
-const isOfflineNow = () => {
-  if (isDocumentHidden()) {
-    return true;
+const suspendServerSyncKeepOffset = () => {
+  abortAllSyncProbes();
+  hasActiveServerSync = false;
+};
+
+const setSyncedClockBaseline = (offsetMs, active = true) => {
+  if (!hasActiveServerSync || serverClockOffsetMs === 0) {
+    serverClockOffsetMs = offsetMs;
+  } else {
+    // Dampen noisy spikes while converging quickly toward the latest lowest-RTT sample
+    serverClockOffsetMs = Math.round(serverClockOffsetMs * 0.35 + offsetMs * 0.65);
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return true;
-  }
-  return false;
+  hasActiveServerSync = active;
+  lastServerSyncWallMs = Date.now();
 };
 
 const hasPowerOutageOrSleepJump = (wallNow = Date.now()) => {
   const perfNow = typeof performance !== 'undefined' ? performance.now() : wallNow;
   const wallDelta = wallNow - lastObservedWallMs;
   const perfDelta = perfNow - lastObservedPerfMs;
-
-  if (wallDelta < -500 || (wallDelta > WALL_JUMP_THRESHOLD_MS && perfDelta < wallDelta * 0.65)) {
-    lastObservedWallMs = wallNow;
-    lastObservedPerfMs = perfNow;
-    return true;
-  }
-
   lastObservedWallMs = wallNow;
   lastObservedPerfMs = perfNow;
-  return false;
-};
-
-const setSyncedClockBaseline = (offsetMs, syncedWithServer = false) => {
-  if (isOfflineNow() || !syncedWithServer || hasPowerOutageOrSleepJump(Date.now())) {
-    serverClockOffsetMs = 0;
-    lastServerSyncWallMs = 0;
-    hasActiveServerSync = false;
-    return;
-  }
-  serverClockOffsetMs = offsetMs;
-  lastServerSyncWallMs = Date.now();
-  hasActiveServerSync = true;
-};
-
-const resetToLocalClock = () => {
-  timeSyncGeneration += 1;
-  isTimeSyncInFlight = false;
-  abortAllSyncProbes();
-  serverClockOffsetMs = 0;
-  lastServerSyncWallMs = 0;
-  hasActiveServerSync = false;
-  const wallNow = Date.now();
-  lastObservedWallMs = wallNow;
-  lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : wallNow;
+  return Math.abs(wallDelta - perfDelta) > WALL_JUMP_THRESHOLD_MS;
 };
 
 const getSyncedNowMs = () => {
-  const wallNow = Date.now();
-  if (isOfflineNow()) {
-    serverClockOffsetMs = 0;
-    lastServerSyncWallMs = 0;
-    hasActiveServerSync = false;
-    lastObservedWallMs = wallNow;
-    lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : wallNow;
-    return wallNow;
+  if (isOfflineNow()) return Date.now() + serverClockOffsetMs;
+  return Date.now() + serverClockOffsetMs;
+};
+
+const getSyncedSecondMs = (syncedMs = getSyncedNowMs()) =>
+  Math.floor(syncedMs / 1000) * 1000;
+
+const parseServerUtcMs = (value) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : NaN;
   }
-  if (hasPowerOutageOrSleepJump(wallNow)) {
-    serverClockOffsetMs = 0;
-    lastServerSyncWallMs = 0;
-    hasActiveServerSync = false;
-    return wallNow;
-  }
-  if (!hasActiveServerSync) {
-    return wallNow;
-  }
-  if (lastServerSyncWallMs <= 0 || wallNow - lastServerSyncWallMs > MAX_SERVER_SYNC_AGE_MS) {
-    // Keep the last known offset while a refresh runs instead of snapping back to LOCAL while online
-    return wallNow + serverClockOffsetMs;
-  }
-  return wallNow + serverClockOffsetMs;
+  if (!value) return NaN;
+  // Normalize sub-millisecond fractional seconds (e.g. .1234567 -> .123) so Date.parse never returns NaN
+  const normalized = String(value)
+    .trim()
+    .replace(/(\.\d{3})\d+/, '$1');
+  const hasExplicitTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+  return Date.parse(hasExplicitTimezone ? normalized : `${normalized}Z`);
+};
+
+const parseCloudflareTraceMs = (text) => {
+  if (typeof text !== 'string') return NaN;
+  const match = text.match(/^ts=([0-9]+(?:\.[0-9]+)?)/m);
+  if (!match) return NaN;
+  const epochSeconds = Number(match[1]);
+  return Number.isFinite(epochSeconds) && epochSeconds > 0 ? epochSeconds * 1000 : NaN;
 };
 
 const TIME_SERVER_ENDPOINTS = [
   {
-    url: 'https://time.io/api/v1/time',
-    parse: (data) => {
-      if (data && typeof data === 'object') {
-        const rawMs =
-          typeof data.epochMs === 'number'
-            ? data.epochMs
-            : typeof data.timestampMs === 'number'
-            ? data.timestampMs
-            : typeof data.unixMs === 'number'
-            ? data.unixMs
-            : typeof data.now === 'number'
-            ? data.now
-            : null;
-        if (typeof rawMs === 'number' && Number.isFinite(rawMs) && rawMs > 0) {
-          return { serverMs: rawMs, hasSubSecond: true };
-        }
-        const isoCandidate = data.utc || data.iso || data.dateTime || data.datetime;
-        if (typeof isoCandidate === 'string') {
-          const parsedMs = Date.parse(isoCandidate);
-          if (Number.isFinite(parsedMs) && parsedMs > 0) {
-            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(isoCandidate) };
-          }
-        }
-      }
-      return null;
-    }
+    url: 'https://1.1.1.1/cdn-cgi/trace',
+    isText: true,
+    parse: (text) => parseCloudflareTraceMs(text)
   },
   {
-    url: 'https://timeapi.io/api/time/current/zone?timeZone=UTC',
-    parse: (data) => {
-      if (data && typeof data === 'object') {
-        if (typeof data.milliSeconds === 'number' && Number.isFinite(data.milliSeconds) && data.milliSeconds > 1e12) {
-          return { serverMs: data.milliSeconds, hasSubSecond: true };
-        }
-        if (typeof data.dateTime === 'string') {
-          const parsedMs = Date.parse(data.dateTime.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(data.dateTime) ? data.dateTime : `${data.dateTime}Z`);
-          if (Number.isFinite(parsedMs) && parsedMs > 0) {
-            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(data.dateTime) };
-          }
-        }
-      }
-      return null;
-    }
+    url: 'https://cloudflare.com/cdn-cgi/trace',
+    isText: true,
+    parse: (text) => parseCloudflareTraceMs(text)
   },
   {
-    url: 'https://worldtimeapi.org/api/timezone/Etc/UTC',
-    parse: (data) => {
-      if (data && typeof data === 'object') {
-        if (typeof data.unixtime === 'number' && Number.isFinite(data.unixtime) && data.unixtime > 0) {
-          const msPart = typeof data.raw_offset === 'number' ? 0 : 0;
-          return { serverMs: data.unixtime * 1000 + msPart, hasSubSecond: false };
-        }
-        if (typeof data.utc_datetime === 'string') {
-          const parsedMs = Date.parse(data.utc_datetime);
-          if (Number.isFinite(parsedMs) && parsedMs > 0) {
-            return { serverMs: parsedMs, hasSubSecond: /\.\d+/.test(data.utc_datetime) };
-          }
-        }
-      }
-      return null;
-    }
+    url: 'https://time.now/developer/api/timezone/Etc/UTC',
+    parse: (payload) => parseServerUtcMs(payload?.datetime ?? payload?.utc_datetime ?? payload?.dateTime)
   }
 ];
 
 const syncWithTimeServers = async (forceReset = false) => {
-  if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
+  if (isOfflineNow() || isDocumentHidden()) {
     resetToLocalClock();
     return false;
   }
-  const wallStartSync = Date.now();
-  if (!forceReset && isTimeSyncInFlight) {
-    return false;
-  }
-  if (!forceReset && wallStartSync - lastServerSyncAttemptWallMs < 350) {
-    return hasActiveServerSync;
-  }
-  lastServerSyncAttemptWallMs = wallStartSync;
 
-  // Immediately abort any stale in-flight probes on forceReset so reconnects lock in instantly
-  if (forceReset && isTimeSyncInFlight) {
+  const attemptNow = Date.now();
+  if (!forceReset && isTimeSyncInFlight) return false;
+  if (!forceReset && attemptNow - lastServerSyncAttemptWallMs < 1500) return false;
+
+  lastServerSyncAttemptWallMs = attemptNow;
+  isTimeSyncInFlight = true;
+  const requestGen = ++timeSyncGeneration;
+
+  if (forceReset) {
     abortAllSyncProbes();
   }
-
-  const requestGen = ++timeSyncGeneration;
-  isTimeSyncInFlight = true;
 
   const probeEndpoint = async (endpoint) => {
     if (requestGen !== timeSyncGeneration || isOfflineNow()) {
@@ -1475,7 +1456,7 @@ const syncWithTimeServers = async (forceReset = false) => {
     }
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     if (controller) activeSyncControllers.add(controller);
-    const timeoutId = controller ? setTimeout(() => controller.abort(), forceReset ? 750 : 1000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), forceReset ? 2200 : 2500) : null;
     try {
       const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const wallStart = Date.now();
@@ -1484,29 +1465,29 @@ const syncWithTimeServers = async (forceReset = false) => {
         cache: 'no-store',
         signal: controller ? controller.signal : undefined
       });
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (timeoutId) clearTimeout(timeoutId);
       if (controller) activeSyncControllers.delete(controller);
       if (!res.ok || isOfflineNow()) {
         return null;
       }
       const payload = endpoint.isText ? await res.text() : await res.json();
-      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const parsed = endpoint.parse(payload, res);
+      const serverMs = endpoint.parse(payload, res);
 
-      if (parsed && Number.isFinite(parsed.serverMs) && parsed.serverMs > 0) {
+      if (Number.isFinite(serverMs) && serverMs > 0) {
         const rtt = Math.max(0, t1 - t0);
-        if (rtt > 1000) return null;
+        if (rtt > 2200) return null;
 
-        // Standard symmetric midpoint (0.5) so the clock doesn't sit ahead
-        const estimatedServerInstant = wallStart + rtt * 0.5;
-        const offset = Math.round(parsed.serverMs - estimatedServerInstant);
+        // Standard NTP midpoint estimate: cancels out symmetric network latency
+        const estimatedLocalAtMidpoint = wallStart + rtt * 0.5;
+        const offset = Math.round(serverMs - estimatedLocalAtMidpoint);
 
         // Allow real clock drift up to +/- 60 seconds while rejecting clearly bogus responses
         if (Math.abs(offset) > 60000) {
           return null;
         }
 
-        return { rtt, offset };
+        return { rtt, offset, url: endpoint.url };
       }
       return null;
     } catch (e) {
@@ -1517,20 +1498,10 @@ const syncWithTimeServers = async (forceReset = false) => {
   };
 
   try {
-    let validSample = null;
-
-    // 1. Primary: time.io
-    validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[0]);
-
-    // 2. Secondary: timeapi.io (if primary failed)
-    if (!validSample && requestGen === timeSyncGeneration && !isOfflineNow()) {
-      validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[1]);
-    }
-
-    // 3. Fallback: worldtimeapi.org (only if both primary and secondary are down)
-    if (!validSample && requestGen === timeSyncGeneration && !isOfflineNow()) {
-      validSample = await probeEndpoint(TIME_SERVER_ENDPOINTS[2]);
-    }
+    // Collect all fast valid samples and pick the lowest-RTT sample (NTP best-sample selection)
+    const results = await Promise.all(TIME_SERVER_ENDPOINTS.map((endpoint) => probeEndpoint(endpoint)));
+    const validSamples = results.filter(Boolean).sort((a, b) => a.rtt - b.rtt);
+    const validSample = validSamples[0] || null;
 
     if (requestGen !== timeSyncGeneration || isOfflineNow()) {
       resetToLocalClock();
@@ -1539,6 +1510,9 @@ const syncWithTimeServers = async (forceReset = false) => {
 
     if (validSample) {
       setSyncedClockBaseline(validSample.offset, true);
+      if (typeof console !== 'undefined' && console.debug) {
+        console.debug(`[Festive Pulse] Synced with ${validSample.url} | rtt=${Math.round(validSample.rtt)}ms | offset=${validSample.offset}ms`);
+      }
       return true;
     }
 
@@ -1789,10 +1763,9 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     const effectiveId = trackId === 'off' ? (lastPlayTrackRef.current || fallback) : trackId;
     const duration = TRACK_DURATIONS[effectiveId] || 60;
     if (effectiveId === 'timed') {
-      const nowEpochMs = getSyncedNowMs();
-      const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
-      const fractionalPart = (nowEpochMs % 1000) / 1000;
-      return currentSecond + fractionalPart;
+      const syncedSecondMs = getSyncedSecondMs();
+      const currentSecond = Math.floor((syncedSecondMs % 60000) / 1000);
+      return currentSecond;
     }
     if (trackId === 'off') {
       return Math.min(pausedElapsedRef.current, Math.max(0, duration - 0.05));
@@ -2018,6 +1991,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     syncMediaMetadata(target, false);
     if (audioCtxRef.current?.state === 'running') {
       setIsAudioActuallyPlaying(true);
+      startLookaheadAudioLoopRef.current?.(target, pausedElapsedRef.current);
+    } else if (audioCtxRef.current?.state === 'suspended') {
+      audioCtxRef.current.resume().then(() => {
+        if (activeTrackRef.current === target && audioCtxRef.current?.state === 'running') {
+          setIsAudioActuallyPlaying(true);
+          startLookaheadAudioLoopRef.current?.(target, pausedElapsedRef.current);
+        }
+      }).catch(() => {});
     }
     setActiveTrack(target);
     if (toastMsg && onNotify) onNotify(toastMsg);
@@ -2336,7 +2317,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       }
       setIsAudioActuallyPlaying(true);
 
-      const startCtxTime = ctx.currentTime + 0.35;
+      const startCtxTime = ctx.currentTime + 0.02;
       nextNoteTimeRef.current = startCtxTime;
       loopAnchorCtxTimeRef.current = startCtxTime - resumeOffset;
       loopStartTimesRef.current = [];
@@ -2348,17 +2329,13 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         if (ctx.state !== 'running') return;
 
         if (trackType === 'timed') {
-          const nowEpochMs = getSyncedNowMs();
-          const currentSecond = Math.floor((nowEpochMs % 60000) / 1000);
-          const msIntoSecond = nowEpochMs % 1000;
+          const syncedSecondMs = getSyncedSecondMs();
+          const currentSecond = Math.floor((syncedSecondMs % 60000) / 1000);
           const expectedStep = currentSecond % 60;
 
           if (songStepRef.current !== expectedStep) {
             songStepRef.current = expectedStep;
-            // Only strike if we are right on the second boundary (< 140ms) so late tab-switches never sound off-beat
-            if (msIntoSecond < 140) {
-              scheduleVoice(523.25, ctx.currentTime + 0.015, 0.75, 0.18, false);
-            }
+            scheduleVoice(523.25, ctx.currentTime + 0.015, 0.75, 0.18, false);
           }
           return;
         }
@@ -3104,7 +3081,7 @@ function MainApp() {
   }, [isScrubbing, commitScrubValue, scrubPreviewTimeRef]);
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
-    const nowMs = getSyncedNowMs();
+    const nowMs = getSyncedSecondMs();
     const activeNow = new Date(nowMs);
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, activeNow.getFullYear());
@@ -3226,7 +3203,7 @@ function MainApp() {
       return currentHour >= startHour && currentHour < endHour;
     });
 
-    const nowMs = getSyncedNowMs();
+    const nowMs = getSyncedSecondMs(now.getTime());
 
     if (matchingHoliday) {
       const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -3331,22 +3308,24 @@ function MainApp() {
     const emitCurrentSecond = (force = false) => {
       const syncedMs = getSyncedNowMs();
       const currentSec = Math.floor(syncedMs / 1000);
+      const snappedSecondMs = currentSec * 1000;
       if (force || currentSec !== lastEmittedSec) {
         lastEmittedSec = currentSec;
-        setNow(new Date(currentSec * 1000));
+        setNow((prev) => (prev.getTime() === snappedSecondMs ? prev : new Date(snappedSecondMs)));
       }
     };
 
     const scheduleNextTick = () => {
       clearTimeout(timeoutId);
-      if (isCancelled || isDocumentHidden()) return;
+      if (isCancelled) return;
       const syncedMs = getSyncedNowMs();
-      const msUntilNextSecond = 1000 - (syncedMs % 1000);
+      const nextSecondMs = (Math.floor(syncedMs / 1000) + 1) * 1000;
+      const msUntilNextSecond = Math.max(1, nextSecondMs - syncedMs);
       timeoutId = setTimeout(() => {
-        if (isCancelled || isDocumentHidden()) return;
+        if (isCancelled) return;
         emitCurrentSecond(false);
         scheduleNextTick();
-      }, Math.max(50, msUntilNextSecond + 2));
+      }, msUntilNextSecond);
     };
 
     const refreshTimeSync = (forceReset = false) => {
@@ -3403,10 +3382,9 @@ function MainApp() {
         clearTimeout(timeoutId);
         reconnectTimers.forEach((id) => clearTimeout(id));
         reconnectTimers = [];
-        resetToLocalClock();
+        suspendServerSyncKeepOffset();
       } else if (document.visibilityState === 'visible') {
-        resetToLocalClock();
-        lastEmittedSec = Math.floor(Date.now() / 1000);
+        lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
         emitCurrentSecond(true);
         scheduleNextTick();
         if (!isOfflineNow()) {
@@ -3417,8 +3395,7 @@ function MainApp() {
 
     const handlePageShow = (event) => {
       if (event?.persisted || document.visibilityState === 'visible') {
-        resetToLocalClock();
-        lastEmittedSec = Math.floor(Date.now() / 1000);
+        lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
         emitCurrentSecond(true);
         scheduleNextTick();
         if (!isOfflineNow()) {
@@ -3521,6 +3498,88 @@ function MainApp() {
     const initWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const initHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
 
+    const createConfettiParticle = (spawnAbove = true) => {
+      const shapes = ['rect', 'star', 'circle', 'streamer'];
+      const depth = Math.random();
+      return {
+        x: Math.random() * (canvas.width || initWidth),
+        y: spawnAbove ? -24 - Math.random() * 140 : Math.random() * (canvas.height || initHeight),
+        w: Math.random() * 7 + 5,
+        h: Math.random() * 4.5 + 3,
+        vy: (Math.random() * 1.8 + 1.1) * (0.75 + depth * 0.45),
+        maxVy: (Math.random() * 2.4 + 3.2) * (0.8 + depth * 0.4),
+        gravity: 0.035 + depth * 0.025,
+        speedX: (Math.random() - 0.5) * 1.1,
+        oscillation: Math.random() * Math.PI * 2,
+        oscSpeed: Math.random() * 0.06 + 0.03,
+        tiltAngle: Math.random() * Math.PI * 2,
+        tiltSpeed: Math.random() * 0.14 + 0.06,
+        shimmerPhase: Math.random() * Math.PI * 2,
+        rotation: Math.random() * 360,
+        rotSpeed: (Math.random() - 0.5) * 6,
+        depth,
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
+      };
+    };
+
+    const confettiParticles = Array.from({ length: 90 }).map(() => createConfettiParticle(false));
+
+    resetConfettiPositionsRef.current = () => {
+      const w = canvas.width || window.innerWidth || initWidth;
+      const h = canvas.height || window.innerHeight || initHeight;
+      confettiParticles.forEach((c) => {
+        c.x = Math.random() * w;
+        c.y = -24 - Math.random() * Math.max(120, h * 0.45);
+        c.vy = (Math.random() * 1.6 + 1.0) * (0.75 + c.depth * 0.45);
+      });
+    };
+
+    const drawConfettiStreamer = (w, h, phase, fill) => {
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.6, 0);
+      ctx.quadraticCurveTo(0, Math.sin(phase) * h * 1.6, w * 0.6, 0);
+      ctx.lineWidth = Math.max(2, h * 0.55);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = fill;
+      ctx.stroke();
+    };
+
+    const drawConfettiStar = (size, fill) => {
+      const spikes = 5;
+      const outerR = size * 0.65;
+      const innerR = outerR * 0.45;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const angle = (i * Math.PI) / spikes - Math.PI / 2;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+
+    const spawnFireworkBurst = (bx, by) => {
+      const sparkColors = ['#fbbf24', '#f43f5e', '#38bdf8', '#10b981', '#e879f9'];
+      for (let i = 0; i < 18; i++) {
+        if (burstSparks.length >= 240) burstSparks.shift();
+        const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.2;
+        const speed = Math.random() * 3.6 + 1.4;
+        burstSparks.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          color: sparkColors[i % sparkColors.length]
+        });
+      }
+    };
+
     const particles = Array.from({ length: 60 }).map((_, idx) => ({
       x: Math.random() * initWidth,
       y: Math.random() * initHeight,
@@ -3549,91 +3608,8 @@ function MainApp() {
           p.x = Math.min(canvas.width, Math.max(0, p.x * scaleX));
           p.y = Math.min(canvas.height, Math.max(0, p.y * scaleY));
         });
-      }
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    const confettiShapes = ['ribbon', 'streamer', 'star', 'circle'];
-    const confettiParticles = Array.from({ length: 165 }).map((_, idx) => {
-      const depth = Math.random(); // 0 = background, 1 = foreground
-      return {
-        x: Math.random() * canvas.width,
-        y: Math.random() * -canvas.height - 20,
-        w: (Math.random() * 9 + 6) * (0.75 + depth * 0.55),
-        h: (Math.random() * 5 + 3.5) * (0.75 + depth * 0.55),
-        vy: (Math.random() * 2.2 + 1.2) * (0.8 + depth * 0.45),
-        maxVy: (Math.random() * 4.2 + 4.8) * (0.85 + depth * 0.5),
-        gravity: (Math.random() * 0.08 + 0.1) * (0.8 + depth * 0.45),
-        speedX: (Math.random() - 0.5) * 2.4,
-        oscillation: Math.random() * Math.PI * 2,
-        oscSpeed: Math.random() * 0.14 + 0.06,
-        rotation: Math.random() * 360,
-        rotSpeed: (Math.random() - 0.5) * 16,
-        tiltAngle: Math.random() * Math.PI * 2,
-        tiltSpeed: Math.random() * 0.24 + 0.12,
-        shimmerPhase: Math.random() * Math.PI * 2,
-        depth,
-        shape: confettiShapes[idx % confettiShapes.length],
-        color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
-      };
-    });
-
-    const resetConfetti = () => {
-      confettiParticles.forEach((c) => {
-        c.x = Math.random() * canvas.width;
-        c.y = Math.random() * -canvas.height - 20;
-        c.vy = (Math.random() * 2.2 + 1.2) * (0.8 + c.depth * 0.45);
-        c.tiltAngle = Math.random() * Math.PI * 2;
-        c.oscillation = Math.random() * Math.PI * 2;
-      });
-    };
-    resetConfettiPositionsRef.current = resetConfetti;
-
-    const drawConfettiStar = (size, fill) => {
-      ctx.beginPath();
-      const spikes = 4;
-      const outerR = size * 0.78;
-      const innerR = size * 0.28;
-      for (let i = 0; i < spikes * 2; i++) {
-        const r = i % 2 === 0 ? outerR : innerR;
-        const a = (i * Math.PI) / spikes;
-        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    };
-
-    const drawConfettiStreamer = (w, h, phase, fill) => {
-      ctx.beginPath();
-      ctx.strokeStyle = fill;
-      ctx.lineWidth = Math.max(2.4, h * 0.55);
-      ctx.lineCap = 'round';
-      const len = w * 1.9;
-      const wave = Math.sin(phase * 1.6) * 4.5;
-      ctx.moveTo(-len / 2, 0);
-      ctx.bezierCurveTo(-len / 6, -wave, len / 6, wave, len / 2, 0);
-      ctx.stroke();
-    };
-
-    const spawnFireworkBurst = (bx, by) => {
-      const burstColors = ['#f59e0b', '#f43f5e', '#38bdf8', '#a855f7', '#34d399', '#fbbf24'];
-      const count = 28;
-      for (let i = 0; i < count; i++) {
-        if (burstSparks.length >= MAX_BURST_PARTICLES) {
-          burstSparks.shift();
-        }
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
-        const speed = Math.random() * 3.8 + 1.5;
-        burstSparks.push({
-          x: bx,
-          y: by,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          alpha: 1,
-          color: burstColors[(i + Math.floor(Math.random() * 3)) % burstColors.length]
+        confettiParticles.forEach((c) => {
+          c.x = Math.min(canvas.width, Math.max(0, c.x * scaleX));
         });
       }
     };
@@ -3785,11 +3761,6 @@ function MainApp() {
       }
     };
 
-    const isInteractiveTarget = (target) => {
-      if (!target || typeof target.closest !== 'function') return false;
-      return Boolean(target.closest('button, input, select, a, [role="dialog"], [role="menu"], nav'));
-    };
-
     const handleMouseMove = (e) => {
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
@@ -3828,6 +3799,8 @@ function MainApp() {
       mouseRef.current.y = -1000;
     };
 
+    resize();
+    window.addEventListener('resize', resize);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mouseup', handleMouseUp);
@@ -3845,11 +3818,12 @@ function MainApp() {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const currentFrameMs = getSyncedNowMs();
-      if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
+      const currentFrameMs = getSyncedSecondMs();
+      if (isOfflineNow()) {
         confettiFadeOutStartRef.current = 0;
         confettiEndTimeRef.current = 0;
         if (isConfettiActiveRef.current) {
+          isConfettiActiveRef.current = false;
           setIsConfettiActiveRef.current?.(false);
         }
       } else if (currentFrameMs < confettiEndTimeRef.current) {
@@ -3910,6 +3884,7 @@ function MainApp() {
       } else if (isConfettiActiveRef.current) {
         confettiFadeOutStartRef.current = 0;
         confettiEndTimeRef.current = 0;
+        isConfettiActiveRef.current = false;
         setIsConfettiActiveRef.current?.(false);
       }
 
@@ -3999,7 +3974,7 @@ function MainApp() {
           const g = Math.round(41 + (255 - 41) * snowLightBlend);
           const b = Math.round(59 + (255 - 59) * snowLightBlend);
           const a = (0.78 + (0.88 - 0.78) * snowLightBlend).toFixed(3);
-          drawSnowflake(p.x, p.y, 8 + p.radius * 3.2, p.rotation, `rgba(${r}, ${g}, ${b}, ${a})`);
+          drawSnowflake(p.x, p.y, 10.5 + p.radius * 3.8, p.rotation, `rgba(${r}, ${g}, ${b}, ${a})`);
         }
 
         ctx.restore();
@@ -4724,7 +4699,7 @@ function MainApp() {
                             : 'bg-gradient-to-r from-amber-500 via-rose-500 to-purple-500 hover:from-amber-600 hover:to-purple-600'
                         }`}
                       >
-                        <IconParty className="w-3.5 h-3.5 text-white" />
+                        <IconPartyPopper className="w-3.5 h-3.5 text-white" />
                         <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
                       </button>
                     </div>
@@ -4800,24 +4775,6 @@ function MainApp() {
                                 setScrubSliderValue(startVal);
                               }
                             }}
-                            onMouseDown={(e) => {
-                              e.stopPropagation();
-                              const startVal = parseFloat(e.currentTarget.value);
-                              setScrubbing(true);
-                              if (Number.isFinite(startVal)) {
-                                scrubPreviewTimeRef.current = startVal;
-                                setScrubSliderValue(startVal);
-                              }
-                            }}
-                            onTouchStart={(e) => {
-                              e.stopPropagation();
-                              const startVal = parseFloat(e.currentTarget.value);
-                              setScrubbing(true);
-                              if (Number.isFinite(startVal)) {
-                                scrubPreviewTimeRef.current = startVal;
-                                setScrubSliderValue(startVal);
-                              }
-                            }}
                             onChange={(e) => {
                               const nextVal = parseFloat(e.target.value);
                               if (!isScrubbing) setScrubbing(true);
@@ -4835,14 +4792,6 @@ function MainApp() {
                               }
                             }}
                             onPointerUp={(e) => {
-                              e.stopPropagation();
-                              commitScrubValue(e.currentTarget.value);
-                            }}
-                            onMouseUp={(e) => {
-                              e.stopPropagation();
-                              commitScrubValue(e.currentTarget.value);
-                            }}
-                            onTouchEnd={(e) => {
                               e.stopPropagation();
                               commitScrubValue(e.currentTarget.value);
                             }}
@@ -5161,7 +5110,7 @@ function MainApp() {
                   : 'bg-gradient-to-r from-amber-500 via-rose-500 to-purple-500 hover:from-amber-600 hover:to-purple-600'
               }`}
             >
-              <IconParty className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
+              <IconPartyPopper className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
               <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
             </button>
 
@@ -5315,6 +5264,7 @@ function MainApp() {
 export default function App() {
   const [resetKey, setResetKey] = useState(0);
   const handleReset = useCallback(() => {
+    resetToLocalClock();
     setResetKey((k) => k + 1);
   }, []);
 
