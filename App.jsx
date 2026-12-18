@@ -3779,7 +3779,7 @@ function MainApp() {
           vy: Math.sin(angle) * speed,
           radius: Math.random() * 3.5 + 2,
           life: 1,
-          decay: Math.random() * 0.018 + 0.01,
+          decay: Math.random() * 0.008 + 0.006,
           color: burstDotColors[i % burstDotColors.length]
         });
       }
@@ -3837,7 +3837,12 @@ function MainApp() {
     window.addEventListener('touchend', handleTouchEnd);
     window.addEventListener('touchcancel', handleTouchEnd);
 
+    let lastBurstFrameMs = performance.now();
     const render = () => {
+      const nowPerfMs = performance.now();
+      const dt = Math.min(2, Math.max(0.5, (nowPerfMs - lastBurstFrameMs) / 16.6667));
+      lastBurstFrameMs = nowPerfMs;
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       const currentFrameMs = getSyncedNowMs();
@@ -4145,19 +4150,20 @@ function MainApp() {
 
       for (let i = extraBurstParticles.length - 1; i >= 0; i--) {
         const bp = extraBurstParticles[i];
-        bp.x += bp.vx;
-        bp.y += bp.vy;
-        bp.life -= bp.decay;
+        bp.x += bp.vx * dt;
+        bp.y += bp.vy * dt;
+        bp.life -= bp.decay * dt;
 
         if (bp.life <= 0) {
           extraBurstParticles.splice(i, 1);
           continue;
         }
 
+        const easeAlpha = Math.pow(bp.life, 1.35);
         ctx.beginPath();
-        ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * bp.life), 0, Math.PI * 2);
+        ctx.arc(bp.x, bp.y, Math.max(0, bp.radius * (0.4 + 0.6 * bp.life)), 0, Math.PI * 2);
         ctx.fillStyle = bp.color;
-        ctx.globalAlpha = bp.life;
+        ctx.globalAlpha = easeAlpha;
         ctx.fill();
         ctx.globalAlpha = 1.0;
       }
