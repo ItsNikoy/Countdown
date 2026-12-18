@@ -1278,12 +1278,21 @@ const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
 
 const getNextTargetDate = (eventObj, now, targetTimeMode = 'AM') => {
   const currentYear = now.getFullYear();
-  let candidate = applyTargetTimeOfDay(
-    getDynamicHolidayDateForYear(eventObj, currentYear),
-    eventObj,
-    targetTimeMode
-  );
+  const baseDateThisYear = getDynamicHolidayDateForYear(eventObj, currentYear);
+  const todayTarget = applyTargetTimeOfDay(baseDateThisYear, eventObj, targetTimeMode);
 
+  // When a holiday is currently in its 24-hour celebration window, keep the active holiday target
+  // instead of jumping ahead to next year's date while displaying "Today"
+  if (
+    now.getMonth() === baseDateThisYear.getMonth() &&
+    now.getDate() === baseDateThisYear.getDate() &&
+    now.getTime() >= todayTarget.getTime() &&
+    now.getTime() < todayTarget.getTime() + 86400000
+  ) {
+    return todayTarget;
+  }
+
+  let candidate = todayTarget;
   if (candidate.getTime() <= now.getTime()) {
     candidate = applyTargetTimeOfDay(
       getDynamicHolidayDateForYear(eventObj, currentYear + 1),
@@ -2038,7 +2047,6 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
     scrubPreviewTimeRef.current = clamped;
     pausedElapsedRef.current = clamped;
     setPlaybackTime(clamped);
-    updateMediaPositionState(activeTrackRef.current, false);
 
     if (!commitAudio) return;
 
@@ -2079,10 +2087,12 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
       loopStartTimesRef.current = [];
     }
 
-    updateMediaPositionState(activeTrackRef.current, false);
-
-    if (activeTrackRef.current !== 'off' && startLookaheadAudioLoopRef.current) {
-      startLookaheadAudioLoopRef.current(activeTrackRef.current, clamped);
+    // Only reschedule active audio when actually playing so scrubbing while paused doesn't start playback
+    if (activeTrackRef.current !== 'off') {
+      updateMediaPositionState(activeTrackRef.current, false);
+      if (startLookaheadAudioLoopRef.current) {
+        startLookaheadAudioLoopRef.current(activeTrackRef.current, clamped);
+      }
     }
   }, [updateMediaPositionState]);
 
@@ -2315,6 +2325,14 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
         setIsAudioActuallyPlaying(false);
         return;
       }
+      if (masterGainRef.current) {
+        try {
+          const nowT = ctx.currentTime;
+          masterGainRef.current.gain.cancelScheduledValues(nowT);
+          masterGainRef.current.gain.setValueAtTime(Math.max(masterGainRef.current.gain.value || 0, 0.001), nowT);
+          masterGainRef.current.gain.linearRampToValueAtTime(1, nowT + 0.15);
+        } catch (e) {}
+      }
       setIsAudioActuallyPlaying(true);
 
       const startCtxTime = ctx.currentTime + 0.02;
@@ -2350,8 +2368,8 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
             const freq = ambientNotes[Math.floor(Math.random() * ambientNotes.length)];
             scheduleVoice(freq, nextNoteTimeRef.current, 1.4, 0.16, false);
             nextNoteTimeRef.current += 0.65;
-            if (ctx.currentTime - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
-              loopAnchorCtxTimeRef.current = loopAnchorCtxTimeRef.current + TRACK_DURATIONS.ambient;
+            while (nextNoteTimeRef.current - loopAnchorCtxTimeRef.current >= TRACK_DURATIONS.ambient) {
+              loopAnchorCtxTimeRef.current += TRACK_DURATIONS.ambient;
               updateMediaPositionState('ambient', false);
             }
           } else if (trackType === 'song') {
@@ -2425,7 +2443,9 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
   useEffect(() => {
     activeTrackRef.current = activeTrack;
     if (activeTrack !== 'off') {
-      startLookaheadAudioLoopRef.current?.(activeTrack);
+      if (!chimeTimerRef.current) {
+        startLookaheadAudioLoopRef.current?.(activeTrack);
+      }
       syncMediaMetadata(activeTrack, pausedElapsedRef.current === 0);
     } else {
       stopAudioLoop();
@@ -2945,6 +2965,7 @@ function MainApp() {
 
   const confettiEndTimeRef = useRef(0);
   const confettiFadeOutStartRef = useRef(0);
+  const confettiDurationMsRef = useRef(20000);
   const resetConfettiPositionsRef = useRef(null);
   const nowRef = useRef(now);
   nowRef.current = now;
@@ -3047,6 +3068,13 @@ function MainApp() {
     clearFullscreenTrackRestore
   } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
 
+  const handleSelectTrack = useCallback(
+    (trackId, toastMsg) => {
+      selectTrack(trackId, toastMsg, false, false);
+    },
+    [selectTrack]
+  );
+
   const [scrubSliderValue, setScrubSliderValue] = useState(0);
   useEffect(() => {
     if (!isScrubbing) {
@@ -3081,8 +3109,8 @@ function MainApp() {
   }, [isScrubbing, commitScrubValue, scrubPreviewTimeRef]);
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
-    const nowMs = getSyncedSecondMs();
-    const activeNow = new Date(nowMs);
+    const nowMs = getSyncedNowMs();
+    const activeNow = new Date(getSyncedSecondMs(nowMs));
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, activeNow.getFullYear());
       if (activeNow.getMonth() !== base.getMonth() || activeNow.getDate() !== base.getDate()) return false;
@@ -3114,8 +3142,9 @@ function MainApp() {
       dismissedHolidayWindowRef.current = null;
     }
     resetConfettiPositionsRef.current?.();
-    confettiFadeOutStartRef.current = nowMs + 8500;
-    confettiEndTimeRef.current = nowMs + 10000;
+    confettiDurationMsRef.current = 20000;
+    confettiFadeOutStartRef.current = nowMs + 18500;
+    confettiEndTimeRef.current = nowMs + 20000;
     setIsConfettiActive(true);
     if (customToastMsg) triggerToast(customToastMsg);
   }, [triggerToast]);
@@ -3210,8 +3239,9 @@ function MainApp() {
       if (dismissedHolidayWindowRef.current !== windowKey) {
         if (confettiEndTimeRef.current === 0) {
           resetConfettiPositionsRef.current?.();
-          confettiFadeOutStartRef.current = nowMs + 8500;
-          confettiEndTimeRef.current = nowMs + 10000;
+          confettiDurationMsRef.current = 20000;
+          confettiFadeOutStartRef.current = nowMs + 18500;
+          confettiEndTimeRef.current = nowMs + 20000;
           setIsConfettiActive(true);
         } else if (nowMs >= confettiEndTimeRef.current) {
           confettiFadeOutStartRef.current = 0;
@@ -3257,11 +3287,11 @@ function MainApp() {
     }, 580);
   }, [fullscreenEventId, isExitingFullscreen, restoreTrackAfterFullscreen, spotlightDefaultTrack]);
 
-  const handleSelectTrack = useCallback((trackId, toastMsg) => {
-    setOpenChimeMenuLocation(null);
-    selectTrack(trackId, toastMsg, false, false);
-  }, [selectTrack]);
-
+  useEffect(() => {
+    return () => {
+      clearFullscreenTrackRestore();
+    };
+  }, [clearFullscreenTrackRestore]);
   useEffect(() => {
     const handleClickOutside = (e) => {
       const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
@@ -3474,8 +3504,8 @@ function MainApp() {
     const bgHex = isDarkMode ? '#020617' : '#f8fafc';
     document.documentElement.style.backgroundColor = bgHex;
     document.body.style.backgroundColor = bgHex;
-  }, [isDarkMode]);
-
+    document.body.style.overflow = fullscreenEventId ? 'hidden' : '';
+  }, [isDarkMode, fullscreenEventId]);
   // Interactive Particle & Confetti Canvas Effect
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -3504,8 +3534,8 @@ function MainApp() {
       return {
         x: Math.random() * (canvas.width || initWidth),
         y: spawnAbove ? -24 - Math.random() * 140 : Math.random() * (canvas.height || initHeight),
-        w: Math.random() * 7 + 5,
-        h: Math.random() * 4.5 + 3,
+        w: Math.random() * 11 + 9,
+        h: Math.random() * 7 + 5.5,
         vy: (Math.random() * 1.8 + 1.1) * (0.75 + depth * 0.45),
         maxVy: (Math.random() * 2.4 + 3.2) * (0.8 + depth * 0.4),
         gravity: 0.035 + depth * 0.025,
@@ -3523,7 +3553,7 @@ function MainApp() {
       };
     };
 
-    const confettiParticles = Array.from({ length: 90 }).map(() => createConfettiParticle(false));
+    const confettiParticles = Array.from({ length: 210 }).map(() => createConfettiParticle(false));
 
     resetConfettiPositionsRef.current = () => {
       const w = canvas.width || window.innerWidth || initWidth;
@@ -3537,9 +3567,9 @@ function MainApp() {
 
     const drawConfettiStreamer = (w, h, phase, fill) => {
       ctx.beginPath();
-      ctx.moveTo(-w * 0.6, 0);
-      ctx.quadraticCurveTo(0, Math.sin(phase) * h * 1.6, w * 0.6, 0);
-      ctx.lineWidth = Math.max(2, h * 0.55);
+      ctx.moveTo(-w * 0.72, 0);
+      ctx.quadraticCurveTo(0, Math.sin(phase) * h * 1.75, w * 0.72, 0);
+      ctx.lineWidth = Math.max(3, h * 0.68);
       ctx.lineCap = 'round';
       ctx.strokeStyle = fill;
       ctx.stroke();
@@ -3547,7 +3577,7 @@ function MainApp() {
 
     const drawConfettiStar = (size, fill) => {
       const spikes = 5;
-      const outerR = size * 0.65;
+      const outerR = size * 0.78;
       const innerR = outerR * 0.45;
       ctx.beginPath();
       for (let i = 0; i < spikes * 2; i++) {
@@ -3818,7 +3848,7 @@ function MainApp() {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const currentFrameMs = getSyncedSecondMs();
+      const currentFrameMs = getSyncedNowMs();
       if (isOfflineNow()) {
         confettiFadeOutStartRef.current = 0;
         confettiEndTimeRef.current = 0;
@@ -3826,15 +3856,16 @@ function MainApp() {
           isConfettiActiveRef.current = false;
           setIsConfettiActiveRef.current?.(false);
         }
-      } else if (currentFrameMs < confettiEndTimeRef.current) {
+      } else if (confettiEndTimeRef.current > 0 && currentFrameMs < confettiEndTimeRef.current) {
         const remainingMs = Math.max(0, confettiEndTimeRef.current - currentFrameMs);
         const fadeStartMs = confettiFadeOutStartRef.current > 0
           ? confettiFadeOutStartRef.current
           : confettiEndTimeRef.current - 1500;
         const fadeDurationMs = Math.max(250, confettiEndTimeRef.current - fadeStartMs);
-        const confettiAlpha = currentFrameMs >= fadeStartMs
+        const linearFade = currentFrameMs >= fadeStartMs
           ? Math.max(0, Math.min(1, remainingMs / fadeDurationMs))
           : 1;
+        const confettiAlpha = Math.pow(linearFade, 1.6);
 
         const gust = Math.sin(currentFrameMs * 0.0012) * 0.65;
 
@@ -3846,21 +3877,27 @@ function MainApp() {
           c.tiltAngle += c.tiltSpeed;
           c.shimmerPhase += 0.12;
           c.x += c.speedX + gust + Math.sin(c.oscillation) * 1.65;
+          if (c.x > canvas.width + 24) c.x = -24;
+          else if (c.x < -24) c.x = canvas.width + 24;
           c.rotation += c.rotSpeed;
 
           if (c.y > canvas.height + 24 && confettiAlpha > 0.25) {
             c.y = -24;
             c.x = Math.random() * canvas.width;
-            c.vy = (Math.random() * 2.2 + 1.2) * (0.8 + c.depth * 0.45);
+            c.vy = (Math.random() * 1.8 + 1.1) * (0.75 + c.depth * 0.45);
           }
 
           const flipScaleY = Math.cos(c.tiltAngle);
           const shimmer = 0.92 + Math.sin(c.shimmerPhase) * 0.08;
+          const pieceScale = 1.2 + c.depth * 0.25;
 
           ctx.save();
-          ctx.globalAlpha = confettiAlpha * (0.88 + c.depth * 0.12) * shimmer;
+          ctx.globalAlpha = confettiAlpha * (0.9 + c.depth * 0.1) * shimmer;
           ctx.translate(c.x, c.y);
           ctx.rotate((c.rotation * Math.PI) / 180);
+          ctx.scale(pieceScale, pieceScale);
+          ctx.shadowColor = c.color;
+          ctx.shadowBlur = 10 * confettiAlpha;
 
           if (c.shape === 'streamer') {
             drawConfettiStreamer(c.w, c.h, c.oscillation, c.color);
@@ -3870,7 +3907,7 @@ function MainApp() {
           } else if (c.shape === 'circle') {
             ctx.scale(1, Math.max(0.25, Math.abs(flipScaleY)));
             ctx.beginPath();
-            ctx.arc(0, 0, c.w * 0.42, 0, Math.PI * 2);
+            ctx.arc(0, 0, c.w * 0.5, 0, Math.PI * 2);
             ctx.fillStyle = c.color;
             ctx.fill();
           } else {
@@ -4200,7 +4237,7 @@ function MainApp() {
       day: 'numeric',
       year: 'numeric'
     });
-  }, [now.getFullYear(), now.getMonth(), now.getDate()]);
+  }, [now]);
 
   const handleBlockClipboard = useCallback((e) => {
     e.preventDefault();
@@ -4440,7 +4477,7 @@ function MainApp() {
       `}</style>
 
       <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-[150]" />
-
+      {/* Keep interactive menus and toasts above the particle canvas so clicks and toasts stay responsive */}
       {/* Nav Header */}
       <nav
         ref={navBarRef}
@@ -4712,7 +4749,7 @@ function MainApp() {
                     }`}>
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-rose-400">Kill Switch</div>
-                        <div className="text-[10px] text-slate-400">Just in case of a performance drop</div>
+                        <div className="text-[10px] text-slate-400">Halt all audio, timers &amp; effects</div>
                       </div>
                       <button
                         type="button"
@@ -5074,7 +5111,8 @@ function MainApp() {
             <IconMapper name={fullscreenEvent.icon} className="w-[16rem] h-[16rem] sm:w-[30rem] sm:h-[30rem] md:w-[40rem] md:h-[40rem]" />
           </div>
 
-          <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[110] shrink-0">
+          {/* Keep fullscreen controls above the particle canvas so buttons and popovers remain clickable */}
+          <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[160] shrink-0">
             <div
               aria-label="Current local time"
               className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold tabular-nums items-center space-x-2 shadow-lg"
