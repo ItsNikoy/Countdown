@@ -2687,7 +2687,6 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
             <div className="text-[10px] text-slate-400 font-normal truncate">Ambient relaxation synth chords</div>
           </div>
         </div>
-        {activeTrack === 'ambient' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -2711,7 +2710,6 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
             <div className="text-[10px] text-slate-400 font-normal truncate">Full holiday melody synth loop</div>
           </div>
         </div>
-        {activeTrack === 'song' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -2735,7 +2733,6 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
             <div className="text-[10px] text-slate-400 font-normal truncate">"Spooky, Scary Skeletons" synth motif</div>
           </div>
         </div>
-        {activeTrack === 'halloween' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -2759,7 +2756,6 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
             <div className="text-[10px] text-slate-400 font-normal truncate">Clock-synced 1 note per second for 60s</div>
           </div>
         </div>
-        {activeTrack === 'timed' && <IconCheck className="w-4 h-4 text-amber-400 shrink-0" />}
       </button>
 
       <button
@@ -2780,7 +2776,6 @@ const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFul
           </div>
           <span className="text-xs font-semibold truncate">Mute / Off</span>
         </div>
-        {activeTrack === 'off' && <IconCheck className="w-4 h-4 text-rose-400 shrink-0" />}
       </button>
     </div>
   </div>
@@ -3046,7 +3041,8 @@ function MainApp() {
       const diffB = getNextTargetDate(b, refDate, targetTimeMode) - refDate;
       return sortOrder === 'earliest' ? diffA - diffB : diffB - diffA;
     });
-  }, [hourBucket, targetTimeMode, sortOrder]);
+  }, [now, targetTimeMode, sortOrder]);
+
   const spotlightDefaultTrack = useMemo(() => {
     const todayEvent = HOLIDAY_CATALOG.find((e) => {
       const d = getDynamicHolidayDateForYear(e, now.getFullYear());
@@ -3054,7 +3050,7 @@ function MainApp() {
     });
     if (todayEvent) return todayEvent.defaultTrack || 'ambient';
     return sortedCatalog[0]?.defaultTrack || 'ambient';
-  }, [dayKey, sortedCatalog]);
+  }, [now, sortedCatalog]);
 
   const {
     activeTrack,
@@ -3109,22 +3105,42 @@ function MainApp() {
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
-    setIsConfettiActive((prev) => {
-      if (prev) {
-        if (confettiEndTimeRef.current > 0 && nowMs < confettiEndTimeRef.current) {
-          confettiFadeOutStartRef.current = nowMs;
-          confettiEndTimeRef.current = nowMs + 1500;
-        }
-        triggerToast('Confetti stopping...');
-        return prev;
-      }
-      dismissedHolidayWindowRef.current = null;
-      resetConfettiPositionsRef.current?.();
-      confettiFadeOutStartRef.current = nowMs + 8500;
-      confettiEndTimeRef.current = nowMs + 10000;
-      if (customToastMsg) triggerToast(customToastMsg);
-      return true;
+    const activeNow = new Date(nowMs);
+    const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
+      const base = getDynamicHolidayDateForYear(ev, activeNow.getFullYear());
+      if (activeNow.getMonth() !== base.getMonth() || activeNow.getDate() !== base.getDate()) return false;
+      const startHour = ev.isDST ? 2 : targetTimeModeRef.current === 'PM' ? 12 : 0;
+      const currentHour = activeNow.getHours();
+      return currentHour >= startHour && currentHour < 15;
     });
+    const windowKey = matchingHoliday
+      ? `${matchingHoliday.id}-${activeNow.getFullYear()}-${activeNow.getMonth()}-${activeNow.getDate()}`
+      : null;
+
+    const isFadingOut = confettiFadeOutStartRef.current > 0 && nowMs >= confettiFadeOutStartRef.current && nowMs < confettiEndTimeRef.current;
+
+    if (isConfettiActiveRef.current && !isFadingOut) {
+      if (confettiEndTimeRef.current > 0 && nowMs < confettiEndTimeRef.current) {
+        confettiFadeOutStartRef.current = nowMs;
+        confettiEndTimeRef.current = nowMs + 1500;
+      }
+      if (windowKey) {
+        dismissedHolidayWindowRef.current = windowKey;
+      }
+      triggerToast('Confetti stopping...');
+      return;
+    }
+
+    if (windowKey) {
+      dismissedHolidayWindowRef.current = windowKey;
+    } else {
+      dismissedHolidayWindowRef.current = null;
+    }
+    resetConfettiPositionsRef.current?.();
+    confettiFadeOutStartRef.current = nowMs + 8500;
+    confettiEndTimeRef.current = nowMs + 10000;
+    setIsConfettiActive(true);
+    if (customToastMsg) triggerToast(customToastMsg);
   }, [triggerToast]);
 
   const handleActivateKillSwitch = useCallback(() => {
@@ -3178,7 +3194,7 @@ function MainApp() {
     if (todayCategoryEvent) return todayCategoryEvent;
 
     return categoryEvents[0] || HOLIDAY_CATALOG[0];
-  }, [sortedCatalog, activeCategory, dayKey]);
+  }, [sortedCatalog, activeCategory, now]);
 
   const fullscreenEvent = useMemo(() => {
     if (!fullscreenEventId) return null;
@@ -3494,7 +3510,7 @@ function MainApp() {
     const extraBurstParticles = [];
     const burstSparks = [];
     const MAX_BURST_PARTICLES = 160;
-    const confettiColors = ['#f59e0b', '#f43f5e', '#22c55e', '#10b981', '#3b82f6', '#38bdf8', '#a855f7', '#fbbf24'];
+    const confettiColors = ['#fde047', '#fb7185', '#4ade80', '#34d399', '#38bdf8', '#7dd3fc', '#e879f9', '#fbbf24', '#ffffff'];
 
     let activeDrawMode = effectiveFxModeRef.current;
     let prevDrawMode = null;
@@ -3539,48 +3555,56 @@ function MainApp() {
     window.addEventListener('resize', resize);
 
     const confettiShapes = ['ribbon', 'streamer', 'star', 'circle'];
-    const confettiParticles = Array.from({ length: 135 }).map((_, idx) => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * -canvas.height,
-      w: Math.random() * 11 + 6,
-      h: Math.random() * 6 + 4,
-      speedY: Math.random() * 3.2 + 1.8,
-      speedX: (Math.random() - 0.5) * 1.6,
-      oscillation: Math.random() * Math.PI * 2,
-      oscSpeed: Math.random() * 0.08 + 0.03,
-      rotation: Math.random() * 360,
-      rotSpeed: (Math.random() - 0.5) * 8,
-      tiltAngle: Math.random() * Math.PI * 2,
-      tiltSpeed: Math.random() * 0.14 + 0.06,
-      shimmerPhase: Math.random() * Math.PI * 2,
-      shape: confettiShapes[idx % confettiShapes.length],
-      color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
-    }));
+    const confettiParticles = Array.from({ length: 165 }).map((_, idx) => {
+      const depth = Math.random(); // 0 = background, 1 = foreground
+      return {
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height - 20,
+        w: (Math.random() * 9 + 6) * (0.75 + depth * 0.55),
+        h: (Math.random() * 5 + 3.5) * (0.75 + depth * 0.55),
+        vy: (Math.random() * 2.2 + 1.2) * (0.8 + depth * 0.45),
+        maxVy: (Math.random() * 4.2 + 4.8) * (0.85 + depth * 0.5),
+        gravity: (Math.random() * 0.08 + 0.1) * (0.8 + depth * 0.45),
+        speedX: (Math.random() - 0.5) * 2.4,
+        oscillation: Math.random() * Math.PI * 2,
+        oscSpeed: Math.random() * 0.14 + 0.06,
+        rotation: Math.random() * 360,
+        rotSpeed: (Math.random() - 0.5) * 16,
+        tiltAngle: Math.random() * Math.PI * 2,
+        tiltSpeed: Math.random() * 0.24 + 0.12,
+        shimmerPhase: Math.random() * Math.PI * 2,
+        depth,
+        shape: confettiShapes[idx % confettiShapes.length],
+        color: confettiColors[Math.floor(Math.random() * confettiColors.length)]
+      };
+    });
 
     const resetConfetti = () => {
       confettiParticles.forEach((c) => {
         c.x = Math.random() * canvas.width;
         c.y = Math.random() * -canvas.height - 20;
+        c.vy = (Math.random() * 2.2 + 1.2) * (0.8 + c.depth * 0.45);
         c.tiltAngle = Math.random() * Math.PI * 2;
+        c.oscillation = Math.random() * Math.PI * 2;
       });
     };
     resetConfettiPositionsRef.current = resetConfetti;
 
     const drawConfettiStar = (size, fill) => {
-    ctx.beginPath();
-    const spikes = 4;
-    const outerR = size * 0.72;
-    const innerR = size * 0.28;
-    for (let i = 0; i < spikes * 2; i++) {
-      const r = i % 2 === 0 ? outerR : innerR;
-      const a = (i * Math.PI) / spikes;
-      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-          ctx.fillStyle = '#ffffff';
-    ctx.fill();
-  };
+      ctx.beginPath();
+      const spikes = 4;
+      const outerR = size * 0.78;
+      const innerR = size * 0.28;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (i * Math.PI) / spikes;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
 
     const drawConfettiStreamer = (w, h, phase, fill) => {
       ctx.beginPath();
@@ -3772,7 +3796,6 @@ function MainApp() {
     };
 
     const handleMouseDown = (e) => {
-      if (isInteractiveTarget(e.target)) return;
       mouseRef.current.isDown = true;
       mouseRef.current.x = e.clientX;
       mouseRef.current.y = e.clientY;
@@ -3784,7 +3807,6 @@ function MainApp() {
     };
 
     const handleTouchStart = (e) => {
-      if (isInteractiveTarget(e.target)) return;
       const touch = e.touches?.[0];
       if (!touch) return;
       mouseRef.current.isDown = true;
@@ -3838,7 +3860,9 @@ function MainApp() {
         const gust = Math.sin(currentFrameMs * 0.0012) * 0.65;
 
         confettiParticles.forEach((c) => {
-          c.y += c.speedY;
+          // Gravity accelerates downward velocity up to a smooth terminal velocity (air drag)
+          c.vy = Math.min(c.maxVy, c.vy + c.gravity);
+          c.y += c.vy;
           c.oscillation += c.oscSpeed;
           c.tiltAngle += c.tiltSpeed;
           c.shimmerPhase += 0.12;
@@ -3848,12 +3872,14 @@ function MainApp() {
           if (c.y > canvas.height + 24 && confettiAlpha > 0.25) {
             c.y = -24;
             c.x = Math.random() * canvas.width;
+            c.vy = (Math.random() * 2.2 + 1.2) * (0.8 + c.depth * 0.45);
           }
 
           const flipScaleY = Math.cos(c.tiltAngle);
+          const shimmer = 0.92 + Math.sin(c.shimmerPhase) * 0.08;
 
           ctx.save();
-          ctx.globalAlpha = confettiAlpha;
+          ctx.globalAlpha = confettiAlpha * (0.88 + c.depth * 0.12) * shimmer;
           ctx.translate(c.x, c.y);
           ctx.rotate((c.rotation * Math.PI) / 180);
 
@@ -4693,7 +4719,7 @@ function MainApp() {
                         }`}
                       >
                         <IconParty className="w-3.5 h-3.5 text-white" />
-                        <span>{isConfettiActive ? 'Stop' : 'Confetti 🎉'}</span>
+                        <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
                       </button>
                     </div>
                   </div>
@@ -5129,7 +5155,8 @@ function MainApp() {
                   : 'bg-gradient-to-r from-amber-500 via-rose-500 to-purple-500 hover:from-amber-600 hover:to-purple-600'
               }`}
             >
-              <span>{isConfettiActive ? 'Stop' : 'Confetti 🎉'}</span>
+              <IconParty className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white" />
+              <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
             </button>
 
             <div className="relative" ref={fsChimeMenuRef}>
