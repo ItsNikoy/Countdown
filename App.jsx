@@ -900,7 +900,7 @@ const HOLIDAY_CATALOG = [
   {
     id: 'family-day',
     title: 'Family Day',
-    category: 'global',
+    category: 'canada',
     rule: 'family-day',
     icon: 'Heart',
     defaultTrack: 'ambient',
@@ -1001,7 +1001,7 @@ const HOLIDAY_CATALOG = [
   {
     id: 'victoria-day',
     title: 'Victoria Day',
-    category: 'global',
+    category: 'canada',
     rule: 'victoria-day',
     icon: 'PartyPopper',
     defaultTrack: 'ambient',
@@ -1051,7 +1051,7 @@ const HOLIDAY_CATALOG = [
   {
     id: 'canada-day',
     title: 'Canada Day',
-    category: 'global',
+    category: 'canada',
     month: 6,
     day: 1,
     icon: 'PartyPopper',
@@ -1064,7 +1064,7 @@ const HOLIDAY_CATALOG = [
   {
     id: 'thanksgiving-canada',
     title: 'Canadian Thanksgiving',
-    category: 'global',
+    category: 'canada',
     rule: 'thanksgiving-ca',
     icon: 'Utensils',
     defaultTrack: 'ambient',
@@ -1126,7 +1126,7 @@ const HOLIDAY_CATALOG = [
   {
     id: 'remembrance-day',
     title: 'Remembrance Day',
-    category: 'global',
+    category: 'canada',
     month: 10,
     day: 11,
     icon: 'Heart',
@@ -1250,8 +1250,7 @@ const CANADA_EVENT_IDS = new Set([
   'victoria-day',
   'canada-day',
   'thanksgiving-canada',
-  'remembrance-day',
-  'boxing-day'
+  'remembrance-day'
 ]);
 
 const applyTargetTimeOfDay = (baseDate, eventObj, targetTimeMode) => {
@@ -3021,7 +3020,6 @@ function MainApp() {
   }, []);
 
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-  const hourBucket = `${dayKey}-${now.getHours()}`;
 
   const sortedCatalog = useMemo(() => {
     const refDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
@@ -3050,6 +3048,30 @@ function MainApp() {
     return sortedCatalog[0]?.defaultTrack || 'ambient';
   }, [now, sortedCatalog]);
 
+  const heroEvent = useMemo(() => {
+    const categoryEvents = activeCategory === 'all'
+      ? sortedCatalog
+      : sortedCatalog.filter(e =>
+          activeCategory === 'winter'
+            ? WINTER_EVENT_IDS.has(e.id)
+            : activeCategory === 'canada'
+            ? CANADA_EVENT_IDS.has(e.id)
+            : e.category === activeCategory
+        );
+
+    if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
+
+    const todayCategoryEvent = categoryEvents.find(e => {
+      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
+      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+    });
+    if (todayCategoryEvent) return todayCategoryEvent;
+
+    return categoryEvents[0] || HOLIDAY_CATALOG[0];
+  }, [sortedCatalog, activeCategory, now]);
+
+  const activeSpotlightTrack = heroEvent?.defaultTrack || spotlightDefaultTrack;
+
   const {
     activeTrack,
     isAudioActuallyPlaying,
@@ -3066,7 +3088,13 @@ function MainApp() {
     enterFullscreenTrack,
     restoreTrackAfterFullscreen,
     clearFullscreenTrackRestore
-  } = useFestiveAudioEngine(triggerToast, spotlightDefaultTrack);
+  } = useFestiveAudioEngine(triggerToast, activeSpotlightTrack);
+
+  useEffect(() => {
+    if (!fullscreenEventId && activeTrack !== 'off' && activeSpotlightTrack && activeTrack !== activeSpotlightTrack) {
+      selectTrack(activeSpotlightTrack, null, true, false);
+    }
+  }, [activeCategory, activeSpotlightTrack, fullscreenEventId, activeTrack, selectTrack]);
 
   const handleSelectTrack = useCallback(
     (trackId, toastMsg) => {
@@ -3180,28 +3208,6 @@ function MainApp() {
     });
   }, [sortedCatalog, activeCategory, searchQuery]);
 
-  const heroEvent = useMemo(() => {
-    const categoryEvents = activeCategory === 'all'
-      ? sortedCatalog
-      : sortedCatalog.filter(e =>
-          activeCategory === 'winter'
-            ? WINTER_EVENT_IDS.has(e.id)
-            : activeCategory === 'canada'
-            ? CANADA_EVENT_IDS.has(e.id)
-            : e.category === activeCategory
-        );
-
-    if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
-
-    const todayCategoryEvent = categoryEvents.find(e => {
-      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
-      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
-    });
-    if (todayCategoryEvent) return todayCategoryEvent;
-
-    return categoryEvents[0] || HOLIDAY_CATALOG[0];
-  }, [sortedCatalog, activeCategory, now]);
-
   const fullscreenEvent = useMemo(() => {
     if (!fullscreenEventId) return null;
     return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
@@ -3277,7 +3283,7 @@ function MainApp() {
   const handleCloseFullscreen = useCallback(() => {
     if (!fullscreenEventId || isExitingFullscreen) return;
     setOpenChimeMenuLocation(null);
-    restoreTrackAfterFullscreen(spotlightDefaultTrack);
+    restoreTrackAfterFullscreen(activeSpotlightTrack);
     setIsExitingFullscreen(true);
     if (exitFullscreenTimerRef.current) clearTimeout(exitFullscreenTimerRef.current);
     exitFullscreenTimerRef.current = setTimeout(() => {
@@ -3285,7 +3291,7 @@ function MainApp() {
       setFullscreenEventId(null);
       setIsExitingFullscreen(false);
     }, 580);
-  }, [fullscreenEventId, isExitingFullscreen, restoreTrackAfterFullscreen, spotlightDefaultTrack]);
+  }, [fullscreenEventId, isExitingFullscreen, restoreTrackAfterFullscreen, activeSpotlightTrack]);
 
   useEffect(() => {
     return () => {
@@ -3567,8 +3573,8 @@ function MainApp() {
 
     const drawConfettiStreamer = (w, h, phase, fill) => {
       ctx.beginPath();
-      ctx.moveTo(-w * 0.72, 0);
-      ctx.quadraticCurveTo(0, Math.sin(phase) * h * 1.75, w * 0.72, 0);
+      ctx.moveTo(0, -w * 0.72);
+      ctx.quadraticCurveTo(Math.sin(phase) * h * 1.75, 0, 0, w * 0.72);
       ctx.lineWidth = Math.max(3, h * 0.68);
       ctx.lineCap = 'round';
       ctx.strokeStyle = fill;
@@ -3894,7 +3900,11 @@ function MainApp() {
           ctx.save();
           ctx.globalAlpha = confettiAlpha * (0.9 + c.depth * 0.1) * shimmer;
           ctx.translate(c.x, c.y);
-          ctx.rotate((c.rotation * Math.PI) / 180);
+          if (c.shape === 'streamer') {
+            ctx.rotate(Math.sin(c.oscillation) * 0.18);
+          } else {
+            ctx.rotate((c.rotation * Math.PI) / 180);
+          }
           ctx.scale(pieceScale, pieceScale);
           ctx.shadowColor = c.color;
           ctx.shadowBlur = 10 * confettiAlpha;
