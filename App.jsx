@@ -1394,10 +1394,7 @@ const hasPowerOutageOrSleepJump = (wallNow = Date.now()) => {
   return Math.abs(wallDelta - perfDelta) > WALL_JUMP_THRESHOLD_MS;
 };
 
-const getSyncedNowMs = () => {
-  if (isOfflineNow()) return Date.now() + serverClockOffsetMs;
-  return Date.now() + serverClockOffsetMs;
-};
+const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
 
 const getSyncedSecondMs = (syncedMs = getSyncedNowMs()) =>
   Math.floor(syncedMs / 1000) * 1000;
@@ -3138,6 +3135,7 @@ function MainApp() {
 
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
+    const perfNowMs = performance.now();
     const activeNow = new Date(getSyncedSecondMs(nowMs));
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, activeNow.getFullYear());
@@ -3150,12 +3148,12 @@ function MainApp() {
       ? `${matchingHoliday.id}-${activeNow.getFullYear()}-${activeNow.getMonth()}-${activeNow.getDate()}`
       : null;
 
-    const isFadingOut = confettiFadeOutStartRef.current > 0 && nowMs >= confettiFadeOutStartRef.current && nowMs < confettiEndTimeRef.current;
+    const isFadingOut = confettiFadeOutStartRef.current > 0 && perfNowMs >= confettiFadeOutStartRef.current && perfNowMs < confettiEndTimeRef.current;
 
     if (isConfettiActiveRef.current && !isFadingOut) {
-      if (confettiEndTimeRef.current > 0 && nowMs < confettiEndTimeRef.current) {
-        confettiFadeOutStartRef.current = nowMs;
-        confettiEndTimeRef.current = nowMs + 1500;
+      if (confettiEndTimeRef.current > 0 && perfNowMs < confettiEndTimeRef.current) {
+        confettiFadeOutStartRef.current = perfNowMs;
+        confettiEndTimeRef.current = perfNowMs + 1500;
       }
       if (windowKey) {
         dismissedHolidayWindowRef.current = windowKey;
@@ -3171,8 +3169,8 @@ function MainApp() {
     }
     resetConfettiPositionsRef.current?.();
     confettiDurationMsRef.current = 20000;
-    confettiFadeOutStartRef.current = nowMs + 18500;
-    confettiEndTimeRef.current = nowMs + 20000;
+    confettiFadeOutStartRef.current = perfNowMs + 18500;
+    confettiEndTimeRef.current = perfNowMs + 20000;
     setIsConfettiActive(true);
     if (customToastMsg) triggerToast(customToastMsg);
   }, [triggerToast]);
@@ -3223,13 +3221,6 @@ function MainApp() {
 
   useEffect(() => {
     const endHour = 15;
-    if (isOfflineNow() || hasPowerOutageOrSleepJump(Date.now())) {
-      confettiFadeOutStartRef.current = 0;
-      confettiEndTimeRef.current = 0;
-      setIsConfettiActive(false);
-      return;
-    }
-
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
       if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
@@ -3238,7 +3229,7 @@ function MainApp() {
       return currentHour >= startHour && currentHour < endHour;
     });
 
-    const nowMs = getSyncedSecondMs(now.getTime());
+    const perfNowMs = performance.now();
 
     if (matchingHoliday) {
       const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -3246,16 +3237,16 @@ function MainApp() {
         if (confettiEndTimeRef.current === 0) {
           resetConfettiPositionsRef.current?.();
           confettiDurationMsRef.current = 20000;
-          confettiFadeOutStartRef.current = nowMs + 18500;
-          confettiEndTimeRef.current = nowMs + 20000;
+          confettiFadeOutStartRef.current = perfNowMs + 18500;
+          confettiEndTimeRef.current = perfNowMs + 20000;
           setIsConfettiActive(true);
-        } else if (nowMs >= confettiEndTimeRef.current) {
+        } else if (perfNowMs >= confettiEndTimeRef.current) {
           confettiFadeOutStartRef.current = 0;
           confettiEndTimeRef.current = 0;
           setIsConfettiActive(false);
         }
       }
-    } else if (confettiEndTimeRef.current > 0 && nowMs >= confettiEndTimeRef.current) {
+    } else if (confettiEndTimeRef.current > 0 && perfNowMs >= confettiEndTimeRef.current) {
       confettiFadeOutStartRef.current = 0;
       confettiEndTimeRef.current = 0;
       setIsConfettiActive(false);
@@ -3854,15 +3845,8 @@ function MainApp() {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const currentFrameMs = getSyncedNowMs();
-      if (isOfflineNow()) {
-        confettiFadeOutStartRef.current = 0;
-        confettiEndTimeRef.current = 0;
-        if (isConfettiActiveRef.current) {
-          isConfettiActiveRef.current = false;
-          setIsConfettiActiveRef.current?.(false);
-        }
-      } else if (confettiEndTimeRef.current > 0 && currentFrameMs < confettiEndTimeRef.current) {
+      const currentFrameMs = nowPerfMs;
+      if (confettiEndTimeRef.current > 0 && currentFrameMs < confettiEndTimeRef.current) {
         const remainingMs = Math.max(0, confettiEndTimeRef.current - currentFrameMs);
         const fadeStartMs = confettiFadeOutStartRef.current > 0
           ? confettiFadeOutStartRef.current
