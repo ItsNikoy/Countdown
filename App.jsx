@@ -3256,10 +3256,15 @@ function MainApp() {
           }
         }
       }
-    } else if (confettiEndTimeRef.current > 0 && perfNowMs >= confettiEndTimeRef.current) {
-      confettiFadeOutStartRef.current = 0;
-      confettiEndTimeRef.current = 0;
-      setIsConfettiActive(false);
+    } else if (confettiEndTimeRef.current > 0) {
+      if (perfNowMs >= confettiEndTimeRef.current) {
+        confettiFadeOutStartRef.current = 0;
+        confettiEndTimeRef.current = 0;
+        setIsConfettiActive(false);
+      } else if (confettiFadeOutStartRef.current === 0 || perfNowMs < confettiFadeOutStartRef.current) {
+        confettiFadeOutStartRef.current = perfNowMs;
+        confettiEndTimeRef.current = perfNowMs + 1500;
+      }
     }
   }, [dayKey, now.getHours(), targetTimeMode]);
 
