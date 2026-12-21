@@ -3142,7 +3142,7 @@ function MainApp() {
       if (activeNow.getMonth() !== base.getMonth() || activeNow.getDate() !== base.getDate()) return false;
       const startHour = ev.isDST ? 2 : targetTimeModeRef.current === 'PM' ? 12 : 0;
       const currentHour = activeNow.getHours();
-      return currentHour >= startHour && currentHour < 15;
+      return currentHour >= startHour && currentHour < 24;
     });
     const windowKey = matchingHoliday
       ? `${matchingHoliday.id}-${activeNow.getFullYear()}-${activeNow.getMonth()}-${activeNow.getDate()}`
@@ -3162,15 +3162,19 @@ function MainApp() {
       return;
     }
 
-    if (windowKey) {
-      dismissedHolidayWindowRef.current = windowKey;
-    } else {
-      dismissedHolidayWindowRef.current = null;
-    }
+    dismissedHolidayWindowRef.current = null;
     resetConfettiPositionsRef.current?.();
-    confettiDurationMsRef.current = 20000;
-    confettiFadeOutStartRef.current = perfNowMs + 18500;
-    confettiEndTimeRef.current = perfNowMs + 20000;
+    if (matchingHoliday) {
+      const endDate = new Date(activeNow.getFullYear(), activeNow.getMonth(), activeNow.getDate(), 24, 0, 0, 0);
+      const remainingMs = Math.max(0, endDate.getTime() - nowMs);
+      confettiDurationMsRef.current = remainingMs;
+      confettiFadeOutStartRef.current = perfNowMs + Math.max(0, remainingMs - 1500);
+      confettiEndTimeRef.current = perfNowMs + remainingMs;
+    } else {
+      confettiDurationMsRef.current = 20000;
+      confettiFadeOutStartRef.current = perfNowMs + 18500;
+      confettiEndTimeRef.current = perfNowMs + 20000;
+    }
     setIsConfettiActive(true);
     if (customToastMsg) triggerToast(customToastMsg);
   }, [triggerToast]);
@@ -3220,7 +3224,7 @@ function MainApp() {
   effectiveFxModeRef.current = effectiveFxMode;
 
   useEffect(() => {
-    const endHour = 15;
+    const endHour = 24;
     const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
       const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
       if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
@@ -3234,16 +3238,22 @@ function MainApp() {
     if (matchingHoliday) {
       const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
       if (dismissedHolidayWindowRef.current !== windowKey) {
-        if (confettiEndTimeRef.current === 0) {
-          resetConfettiPositionsRef.current?.();
-          confettiDurationMsRef.current = 20000;
-          confettiFadeOutStartRef.current = perfNowMs + 18500;
-          confettiEndTimeRef.current = perfNowMs + 20000;
-          setIsConfettiActive(true);
-        } else if (perfNowMs >= confettiEndTimeRef.current) {
-          confettiFadeOutStartRef.current = 0;
-          confettiEndTimeRef.current = 0;
-          setIsConfettiActive(false);
+        const syncedNowMs = getSyncedNowMs();
+        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, 0, 0, 0);
+        const remainingMs = Math.max(0, endDate.getTime() - syncedNowMs);
+
+        if (remainingMs > 0) {
+          if (confettiEndTimeRef.current === 0) {
+            resetConfettiPositionsRef.current?.();
+            confettiDurationMsRef.current = remainingMs;
+            confettiFadeOutStartRef.current = perfNowMs + Math.max(0, remainingMs - 1500);
+            confettiEndTimeRef.current = perfNowMs + remainingMs;
+            setIsConfettiActive(true);
+          } else if (perfNowMs >= confettiEndTimeRef.current) {
+            confettiFadeOutStartRef.current = 0;
+            confettiEndTimeRef.current = 0;
+            setIsConfettiActive(false);
+          }
         }
       }
     } else if (confettiEndTimeRef.current > 0 && perfNowMs >= confettiEndTimeRef.current) {
