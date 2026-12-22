@@ -3000,6 +3000,10 @@ function MainApp() {
   const fullscreenScrollRef = useRef(null);
   const presentationRequestRef = useRef(null);
   const activePresentationConnRef = useRef(null);
+  const [isAirplaying, setIsAirplaying] = useState(false);
+  const airplayVideoRef = useRef(null);
+  const airplayCanvasRef = useRef(null);
+  const airplayAnimRef = useRef(null);
   const lastTvAutoConfettiTargetRef = useRef(null);
   const lastSenderAutoConfettiTargetRef = useRef(null);
   const [isTvCasting, setIsTvCasting] = useState(false);
@@ -3244,6 +3248,80 @@ function MainApp() {
     const activeHoliday = fullscreenEvent || heroEvent;
     return activeHoliday?.defaultFx || 'snow';
   }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
+
+  const startAirplayLoop = useCallback(() => {
+    const canvas = airplayCanvasRef.current;
+    if (!canvas) return;
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const ctx = canvas.getContext('2d');
+
+    const drawFrame = () => {
+      const activeHoliday = fullscreenEvent || heroEvent || HOLIDAY_CATALOG[0];
+      const cd = activeHoliday
+        ? (countdownMap[activeHoliday.id] || computeCountdown(activeHoliday, new Date(), targetTimeMode))
+        : null;
+
+      const grad = ctx.createLinearGradient(0, 0, 1920, 1080);
+      grad.addColorStop(0, '#020617');
+      grad.addColorStop(0.5, '#0f172a');
+      grad.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1920, 1080);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 84px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(activeHoliday?.title || 'Holiday Countdown', 960, 320);
+
+      const pad = (n) => String(n ?? 0).padStart(2, '0');
+      const timeStr = cd?.isToday
+        ? `HAPPY ${String(activeHoliday?.title || 'HOLIDAY').toUpperCase()}!`
+        : `${pad(cd?.days)}d : ${pad(cd?.hours)}h : ${pad(cd?.minutes)}m : ${pad(cd?.seconds)}s`;
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '900 128px system-ui, sans-serif';
+      ctx.fillText(timeStr, 960, 560);
+
+      if (activeHoliday?.description) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '400 38px system-ui, sans-serif';
+        ctx.fillText(activeHoliday.description.slice(0, 85), 960, 720);
+      }
+
+      airplayAnimRef.current = requestAnimationFrame(drawFrame);
+    };
+
+    cancelAnimationFrame(airplayAnimRef.current);
+    drawFrame();
+  }, [fullscreenEvent, heroEvent, countdownMap, targetTimeMode]);
+
+  const handleAirplayToTv = useCallback(async () => {
+    const video = airplayVideoRef.current;
+    const canvas = airplayCanvasRef.current;
+    if (!video || !canvas) return;
+
+    if (!('webkitShowPlaybackTargetPicker' in video)) {
+      triggerToast('AirPlay requires Safari on iPhone, iPad, or Mac');
+      return;
+    }
+
+    try {
+      startAirplayLoop();
+      if (!video.srcObject) {
+        video.srcObject = canvas.captureStream(30);
+      }
+      await video.play();
+      video.webkitShowPlaybackTargetPicker();
+      setIsAirplaying(true);
+    } catch (err) {
+      triggerToast('Could not start AirPlay stream');
+    }
+  }, [startAirplayLoop, triggerToast]);
+
+  useEffect(() => {
+    return () => cancelAnimationFrame(airplayAnimRef.current);
+  }, []);
 
   const sendPresentationMessage = useCallback((payload) => {
     const conn = activePresentationConnRef.current;
@@ -4947,6 +5025,21 @@ function MainApp() {
                       }`}
                     >
                       {isTvCasting ? 'Disconnect TV' : 'Present to TV'}
+                    </button>
+                    <canvas ref={airplayCanvasRef} className="hidden" />
+                    <video
+                      ref={airplayVideoRef}
+                      playsInline
+                      muted
+                      x-webkit-airplay="allow"
+                      className="w-px h-px opacity-0 pointer-events-none fixed bottom-0 right-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAirplayToTv}
+                      className="w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-700"
+                    >
+                      <span>{isAirplaying ? 'AirPlay Active (Switch TV)' : 'AirPlay to TV (16:9 Apple)'}</span>
                     </button>
                   </div>
 
