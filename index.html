@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#020617" />
     <title>Festive Pulse</title>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="apple-touch-icon" href="./favicon.svg" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script>
       (function () {
         try {
@@ -52,19 +53,75 @@
           ctx.restore();
 
           const link = document.createElement('link');
-          link.rel = 'alternate icon';
+          link.rel = 'icon';
           link.type = 'image/png';
           link.href = c.toDataURL('image/png');
           document.head.appendChild(link);
-        } catch (_) {
-          // Keep ./favicon.svg fallback when canvas icon generation is unavailable
-        }
+        } catch (_) {}
       })();
     </script>
   </head>
   <body class="bg-slate-950 text-slate-100 min-h-screen">
     <noscript>Festive Pulse requires JavaScript to run the live countdown dashboard.</noscript>
     <div id="root"></div>
-    <script type="module" src="./main.jsx"></script>
+    <script type="text/babel" data-presets="react">
+      const { useState, useEffect, useMemo } = React;
+
+      function FestivePulseRoot() {
+        const [now, setNow] = useState(() => new Date());
+
+        useEffect(() => {
+          const id = setInterval(() => setNow(new Date()), 1000);
+          return () => clearInterval(id);
+        }, []);
+
+        const targetDate = useMemo(() => {
+          const y = now.getFullYear();
+          const candidate = new Date(y, 11, 25, 0, 0, 0, 0);
+          return candidate.getTime() >= now.getTime()
+            ? candidate
+            : new Date(y + 1, 11, 25, 0, 0, 0, 0);
+        }, [now]);
+
+        const diffSecs = Math.max(0, Math.floor((targetDate.getTime() - now.getTime()) / 1000));
+        const units = [
+          { label: 'Days', value: Math.floor(diffSecs / 86400) },
+          { label: 'Hours', value: Math.floor((diffSecs % 86400) / 3600) },
+          { label: 'Minutes', value: Math.floor((diffSecs % 3600) / 60) },
+          { label: 'Seconds', value: diffSecs % 60 }
+        ];
+
+        return (
+          <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+            <div className="max-w-3xl w-full rounded-3xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl space-y-6">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Festive Pulse</p>
+                <h1 className="text-3xl sm:text-5xl font-bold mt-1">Holiday Countdown Dashboard</h1>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                {units.map((u) => (
+                  <div key={u.label} className="rounded-2xl bg-slate-950/80 border border-white/10 p-5">
+                    <div className="text-4xl font-extrabold text-amber-400 tabular-nums">
+                      {String(u.value).padStart(2, '0')}
+                    </div>
+                    <div className="text-xs uppercase tracking-widest text-slate-400 mt-2 font-bold">
+                      {u.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-slate-400 font-mono">
+                Local Time: {now.toLocaleTimeString()}
+              </p>
+            </div>
+          </div>
+        );
+      }
+
+      const rootEl = document.getElementById('root');
+      if (rootEl && typeof ReactDOM !== 'undefined') {
+        ReactDOM.createRoot(rootEl).render(<FestivePulseRoot />);
+      }
+    </script>
   </body>
 </html>
