@@ -3058,14 +3058,16 @@ function MainApp() {
 
     if (categoryEvents.length === 0) return HOLIDAY_CATALOG[0];
 
-    const todayCategoryEvent = categoryEvents.find(e => {
-      const d = getDynamicHolidayDateForYear(e, now.getFullYear());
-      return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
-    });
-    if (todayCategoryEvent) return todayCategoryEvent;
+    if (sortOrder === 'earliest') {
+      const todayCategoryEvent = categoryEvents.find(e => {
+        const d = getDynamicHolidayDateForYear(e, now.getFullYear());
+        return now.getMonth() === d.getMonth() && now.getDate() === d.getDate();
+      });
+      if (todayCategoryEvent) return todayCategoryEvent;
+    }
 
     return categoryEvents[0] || HOLIDAY_CATALOG[0];
-  }, [sortedCatalog, activeCategory, now]);
+  }, [sortedCatalog, activeCategory, sortOrder, now]);
 
   const activeSpotlightTrack = heroEvent?.defaultTrack || spotlightDefaultTrack;
 
@@ -3133,17 +3135,26 @@ function MainApp() {
     };
   }, [isScrubbing, commitScrubValue, scrubPreviewTimeRef]);
 
+  const fullscreenEvent = useMemo(() => {
+    if (!fullscreenEventId) return null;
+    return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
+  }, [fullscreenEventId]);
+
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
     const perfNowMs = performance.now();
     const activeNow = new Date(getSyncedSecondMs(nowMs));
-    const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
-      const base = getDynamicHolidayDateForYear(ev, activeNow.getFullYear());
-      if (activeNow.getMonth() !== base.getMonth() || activeNow.getDate() !== base.getDate()) return false;
-      const startHour = ev.isDST ? 2 : targetTimeModeRef.current === 'PM' ? 12 : 0;
-      const currentHour = activeNow.getHours();
-      return currentHour >= startHour && currentHour < 24;
-    });
+    const currentViewEvent = fullscreenEvent || heroEvent;
+    const isCurrentViewTodayHoliday = Boolean(
+      currentViewEvent && (() => {
+        const base = getDynamicHolidayDateForYear(currentViewEvent, activeNow.getFullYear());
+        if (activeNow.getMonth() !== base.getMonth() || activeNow.getDate() !== base.getDate()) return false;
+        const startHour = currentViewEvent.isDST ? 2 : targetTimeModeRef.current === 'PM' ? 12 : 0;
+        const currentHour = activeNow.getHours();
+        return currentHour >= startHour && currentHour < 24;
+      })()
+    );
+    const matchingHoliday = isCurrentViewTodayHoliday ? currentViewEvent : null;
     const windowKey = matchingHoliday
       ? `${matchingHoliday.id}-${activeNow.getFullYear()}-${activeNow.getMonth()}-${activeNow.getDate()}`
       : null;
@@ -3177,11 +3188,9 @@ function MainApp() {
     }
     setIsConfettiActive(true);
     if (customToastMsg) triggerToast(customToastMsg);
-  }, [triggerToast]);
+  }, [fullscreenEvent, heroEvent, triggerToast]);
 
   const handleActivateKillSwitch = useCallback(() => {
-    setIsSettingsOpen(false);
-    setOpenChimeMenuLocation(null);
     setFullscreenEventId(null);
     setIsExitingFullscreen(false);
     confettiFadeOutStartRef.current = 0;
@@ -3210,11 +3219,6 @@ function MainApp() {
     });
   }, [sortedCatalog, activeCategory, searchQuery]);
 
-  const fullscreenEvent = useMemo(() => {
-    if (!fullscreenEventId) return null;
-    return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
-  }, [fullscreenEventId]);
-
   const effectiveFxMode = useMemo(() => {
     if (fxMode === 'off') return 'off';
     if (fxMode !== 'auto') return fxMode;
@@ -3225,13 +3229,14 @@ function MainApp() {
 
   useEffect(() => {
     const endHour = 24;
-    const matchingHoliday = HOLIDAY_CATALOG.find((ev) => {
-      const base = getDynamicHolidayDateForYear(ev, now.getFullYear());
+    const activeEvent = fullscreenEvent || heroEvent;
+    const matchingHoliday = activeEvent && (() => {
+      const base = getDynamicHolidayDateForYear(activeEvent, now.getFullYear());
       if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
-      const startHour = ev.isDST ? 2 : targetTimeMode === 'PM' ? 12 : 0;
+      const startHour = activeEvent.isDST ? 2 : targetTimeMode === 'PM' ? 12 : 0;
       const currentHour = now.getHours();
       return currentHour >= startHour && currentHour < endHour;
-    });
+    })() ? activeEvent : null;
 
     const perfNowMs = performance.now();
 
@@ -3266,8 +3271,7 @@ function MainApp() {
         confettiEndTimeRef.current = perfNowMs + 1500;
       }
     }
-  }, [dayKey, now.getHours(), targetTimeMode]);
-
+  }, [dayKey, now.getHours(), targetTimeMode, fullscreenEvent, heroEvent, activeCategory, sortOrder]);
   const countdownMap = useMemo(() => {
     const map = {};
     HOLIDAY_CATALOG.forEach((item) => {
