@@ -1343,8 +1343,11 @@ let hasActiveServerSync = false;
 let lastObservedWallMs = Date.now();
 let lastObservedPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 const activeSyncControllers = new Set();
-const MAX_SERVER_SYNC_AGE_MS = 45000;
+const MAX_SERVER_SYNC_AGE_MS = 120000;
 const WALL_JUMP_THRESHOLD_MS = 3500;
+const MIN_CORRECTION_OFFSET_MS = 120;
+const MAX_CORRECTION_OFFSET_MS = 60000;
+const MAX_ACCEPTABLE_RTT_MS = 450;
 let lastServerSyncAttemptWallMs = 0;
 
 const abortAllSyncProbes = () => {
@@ -1375,11 +1378,15 @@ const suspendServerSyncKeepOffset = () => {
 };
 
 const setSyncedClockBaseline = (offsetMs, active = true) => {
-  if (!hasActiveServerSync || serverClockOffsetMs === 0) {
-    serverClockOffsetMs = offsetMs;
+  if (Math.abs(offsetMs) > MAX_CORRECTION_OFFSET_MS) {
+    serverClockOffsetMs = 0;
+  } else if (Math.abs(offsetMs) < MIN_CORRECTION_OFFSET_MS) {
+    serverClockOffsetMs = 0;
+  } else if (hasActiveServerSync && serverClockOffsetMs !== 0) {
+    // Smoothly blend small network jitter (70% previous, 30% new) so seconds never stutter or double-tick
+    serverClockOffsetMs = Math.round(serverClockOffsetMs * 0.7 + offsetMs * 0.3);
   } else {
-    // Dampen noisy spikes while converging quickly toward the latest lowest-RTT sample
-    serverClockOffsetMs = Math.round(serverClockOffsetMs * 0.35 + offsetMs * 0.65);
+    serverClockOffsetMs = offsetMs;
   }
   hasActiveServerSync = active;
   lastServerSyncWallMs = Date.now();
@@ -1394,7 +1401,8 @@ const hasPowerOutageOrSleepJump = (wallNow = Date.now()) => {
   return Math.abs(wallDelta - perfDelta) > WALL_JUMP_THRESHOLD_MS;
 };
 
-const getSyncedNowMs = () => Date.now() + serverClockOffsetMs;
+const getSyncedNowMs = () =>
+  (hasActiveServerSync ? Date.now() + serverClockOffsetMs : Date.now()) + 20;
 
 const getSyncedSecondMs = (syncedMs = getSyncedNowMs()) =>
   Math.floor(syncedMs / 1000) * 1000;
@@ -1481,14 +1489,15 @@ const syncWithTimeServers = async (forceReset = false) => {
 
       if (Number.isFinite(serverMs) && serverMs > 0) {
         const rtt = Math.max(0, t1 - t0);
-        if (rtt > 2200) return null;
+        // Reject slow probes (such as cold TLS handshakes or congested requests)
+        if (rtt > MAX_ACCEPTABLE_RTT_MS) return null;
 
-        // Standard NTP midpoint estimate: cancels out symmetric network latency
-        const estimatedLocalAtMidpoint = wallStart + rtt * 0.5;
+        // Weight outbound leg slightly higher (0.62) to account for browser fetch/queueing asymmetry
+        const estimatedLocalAtMidpoint = wallStart + rtt * 0.62;
         const offset = Math.round(serverMs - estimatedLocalAtMidpoint);
 
         // Allow real clock drift up to +/- 60 seconds while rejecting clearly bogus responses
-        if (Math.abs(offset) > 60000) {
+        if (Math.abs(offset) > MAX_CORRECTION_OFFSET_MS) {
           return null;
         }
 
@@ -1516,7 +1525,7 @@ const syncWithTimeServers = async (forceReset = false) => {
     if (validSample) {
       setSyncedClockBaseline(validSample.offset, true);
       if (typeof console !== 'undefined' && console.debug) {
-        console.debug(`[Festive Pulse] Synced with ${validSample.url} | rtt=${Math.round(validSample.rtt)}ms | offset=${validSample.offset}ms`);
+        console.debug(`[Festive Pulse] Synced with ${validSample.url} | rtt=${Math.round(validSample.rtt)}ms | rawOffset=${validSample.offset}ms | appliedOffset=${serverClockOffsetMs}ms`);
       }
       return true;
     }
@@ -3681,7 +3690,8 @@ function MainApp() {
       if (isCancelled) return;
       const syncedMs = getSyncedNowMs();
       const nextSecondMs = (Math.floor(syncedMs / 1000) + 1) * 1000;
-      const msUntilNextSecond = Math.max(1, nextSecondMs - syncedMs);
+      // Fire right at the exact wall-clock second boundary without extra delay cushion
+      const msUntilNextSecond = Math.max(0, nextSecondMs - syncedMs);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
         emitCurrentSecond(false);
@@ -3710,7 +3720,7 @@ function MainApp() {
       refreshTimeSync(true);
     }
 
-    // Lightweight 250ms watchdog detects offline transitions fast without dropping valid server sync while connected
+    // Lightweight 100ms watchdog catches throttled timers or sleep jumps immediately
     heartbeatId = setInterval(() => {
       if (isCancelled || isDocumentHidden()) return;
       const wallNow = Date.now();
@@ -3730,13 +3740,12 @@ function MainApp() {
         refreshTimeSync(false);
       }
       emitCurrentSecond(false);
-    }, 250);
-
+    }, 100);
     const resyncIntervalId = setInterval(() => {
       if (!isCancelled && !isOfflineNow()) {
         refreshTimeSync(false);
       }
-    }, 15 * 1000);
+    }, 60 * 1000);
 
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'hidden') {
@@ -3768,9 +3777,8 @@ function MainApp() {
     const handleOnline = () => {
       reconnectTimers.forEach((id) => clearTimeout(id));
       reconnectTimers = [];
-      // Keep UI running immediately while racing all time servers with zero delay
-      resetToLocalClock();
-      lastEmittedSec = Math.floor(Date.now() / 1000);
+      // Race all time servers with zero delay without flashing a stale local offset
+      lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
       emitCurrentSecond(true);
       scheduleNextTick();
 
