@@ -3000,6 +3000,8 @@ function MainApp() {
   const fullscreenScrollRef = useRef(null);
   const presentationRequestRef = useRef(null);
   const activePresentationConnRef = useRef(null);
+  const lastTvAutoConfettiTargetRef = useRef(null);
+  const lastSenderAutoConfettiTargetRef = useRef(null);
   const [isTvCasting, setIsTvCasting] = useState(false);
   const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
@@ -3388,6 +3390,86 @@ function MainApp() {
   useEffect(() => {
     effectiveFxModeRef.current = effectiveFxMode;
   }, [effectiveFxMode]);
+
+  // Automatically trigger and sustain confetti from 12:00 AM / 12:00 PM through 12:00 AM (next midnight) on TV
+  useEffect(() => {
+    if (!isTvMode) return;
+    const targetMs = Number(tvState.targetTimestamp || 0);
+    if (!Number.isFinite(targetMs) || targetMs <= 0) return;
+
+    const nowMs = now.getTime();
+    const targetDateObj = new Date(targetMs);
+    const endOfCelebrationDayMs = new Date(
+      targetDateObj.getFullYear(),
+      targetDateObj.getMonth(),
+      targetDateObj.getDate(),
+      24,
+      0,
+      0,
+      0
+    ).getTime();
+
+    if (
+      nowMs >= targetMs &&
+      nowMs < endOfCelebrationDayMs &&
+      lastTvAutoConfettiTargetRef.current !== targetMs
+    ) {
+      lastTvAutoConfettiTargetRef.current = targetMs;
+      const remainingMs = Math.max(1000, endOfCelebrationDayMs - nowMs);
+      resetConfettiPositionsRef.current?.();
+      const perfNowMs = performance.now();
+      confettiDurationMsRef.current = remainingMs;
+      confettiFadeOutStartRef.current = perfNowMs + Math.max(0, remainingMs - 1500);
+      confettiEndTimeRef.current = perfNowMs + remainingMs;
+      setIsConfettiActive(true);
+    }
+  }, [isTvMode, tvState.targetTimestamp, now]);
+
+  // Automatically trigger and sustain confetti from 12:00 AM / 12:00 PM through 12:00 AM on the main dashboard
+  useEffect(() => {
+    if (isTvMode) return;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    if (!activeHoliday) return;
+
+    const cd = countdownMap[activeHoliday.id] || computeCountdown(activeHoliday, now, targetTimeMode);
+    const targetMs = cd?.targetDate ? cd.targetDate.getTime() : 0;
+    if (!Number.isFinite(targetMs) || targetMs <= 0) return;
+
+    const nowMs = now.getTime();
+    const targetDateObj = new Date(targetMs);
+    const endOfCelebrationDayMs = new Date(
+      targetDateObj.getFullYear(),
+      targetDateObj.getMonth(),
+      targetDateObj.getDate(),
+      24,
+      0,
+      0,
+      0
+    ).getTime();
+
+    if (
+      nowMs >= targetMs &&
+      nowMs < endOfCelebrationDayMs &&
+      lastSenderAutoConfettiTargetRef.current !== targetMs
+    ) {
+      lastSenderAutoConfettiTargetRef.current = targetMs;
+      const remainingMs = Math.max(1000, endOfCelebrationDayMs - nowMs);
+      resetConfettiPositionsRef.current?.();
+      const perfNowMs = performance.now();
+      confettiDurationMsRef.current = remainingMs;
+      confettiFadeOutStartRef.current = perfNowMs + Math.max(0, remainingMs - 1500);
+      confettiEndTimeRef.current = perfNowMs + remainingMs;
+      setIsConfettiActive(true);
+
+      if (isTvCasting && activePresentationConnRef.current?.state === 'connected') {
+        try {
+          activePresentationConnRef.current.send(
+            JSON.stringify({ type: 'CONFETTI_BURST', count: 160, playChime: activeTrack !== 'off' })
+          );
+        } catch (e) {}
+      }
+    }
+  }, [isTvMode, fullscreenEvent, heroEvent, countdownMap, now, targetTimeMode, isTvCasting, activeTrack]);
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
