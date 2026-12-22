@@ -4864,7 +4864,7 @@ function MainApp() {
                         isTvCasting ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700'
                       }`}
                     >
-                      {isTvCasting ? 'Disconnect TV (16:9 Live)' : 'Present to TV'}
+                      {isTvCasting ? 'Disconnect TV' : 'Present to TV'}
                     </button>
                   </div>
 
