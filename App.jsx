@@ -5162,15 +5162,6 @@ function MainApp() {
           </div>
 
           {/* Keep fullscreen controls above the particle canvas so buttons and popovers remain clickable */}
-          {isCastCleanMode ? (
-            <button
-              aria-label="Exit fullscreen"
-              onClick={handleCloseFullscreen}
-              className="fixed top-3 right-3 z-[170] w-12 h-12 rounded-full bg-transparent opacity-0 hover:opacity-100 hover:bg-white/15 focus:opacity-100 active:opacity-100 transition-opacity flex items-center justify-center"
-            >
-              <IconX className="w-6 h-6 text-white" />
-            </button>
-          ) : (
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[160] shrink-0">
             <div
               aria-label="Current local time"
@@ -5260,7 +5251,6 @@ function MainApp() {
               <IconX className="w-4 h-4 sm:w-6 sm:h-6" />
             </button>
           </div>
-          )}
 
           <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
             <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
@@ -5330,7 +5320,6 @@ function MainApp() {
               </div>
             </div>
           </div>
-          {!isCastCleanMode && (
           <div className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 flex flex-wrap items-center justify-center gap-1.5">
             <div
               aria-label="Current local time"
@@ -5347,7 +5336,6 @@ function MainApp() {
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
           </div>
-          )}
         </div>
       )}
 
@@ -5428,7 +5416,7 @@ function MainApp() {
           scrollContainerRef={dashboardScrollRef}
         />
       )}
-      {fullscreenEvent && !isExitingFullscreen && !isCastCleanMode && (
+      {fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="fullscreen"
           isDarkMode={true}
