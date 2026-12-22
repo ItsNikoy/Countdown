@@ -3241,14 +3241,6 @@ function MainApp() {
     return map;
   }, [now, targetTimeMode]);
 
-  const effectiveFxMode = useMemo(() => {
-    if (isTvMode) return tvState.particleMode || 'snow';
-    if (fxMode === 'off') return 'off';
-    if (fxMode !== 'auto') return fxMode;
-    const activeHoliday = fullscreenEvent || heroEvent;
-    return activeHoliday?.defaultFx || 'snow';
-  }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
-
   const startAirplayLoop = useCallback(() => {
     const canvas = airplayCanvasRef.current;
     if (!canvas) return;
@@ -3345,13 +3337,13 @@ function MainApp() {
         description: activeHoliday?.description || '',
         quote: activeHoliday?.quote || '',
         celebrateText: cd?.isToday ? `HAPPY ${String(activeHoliday?.title || 'HOLIDAY').toUpperCase()}!` : '',
-        particleMode: effectiveFxMode || 'snow',
+        particleMode: effectiveFxModeRef.current || 'snow',
         themeBg: activeHoliday?.themeBg || 'from-slate-950 via-slate-900 to-indigo-950',
         track: activeTrack || 'off',
         chimeEnabled: activeTrack !== 'off',
       },
     };
-  }, [fullscreenEvent, heroEvent, countdownMap, now, targetTimeMode, effectiveFxMode, activeTrack]);
+  }, [fullscreenEvent, heroEvent, countdownMap, now, targetTimeMode, activeTrack]);
 
   const handleDisconnectTv = useCallback(() => {
     const conn = activePresentationConnRef.current;
@@ -3410,6 +3402,38 @@ function MainApp() {
       triggerToast('TV presentation canceled or unavailable');
     }
   }, [buildSyncPayload, sendPresentationMessage, triggerToast]);
+
+  const tvCastMode = useMemo(() => {
+    if (typeof window === 'undefined') return 'unsupported';
+    if ('PresentationRequest' in window) return 'presentation';
+    const testVideo = document.createElement('video');
+    if ('webkitShowPlaybackTargetPicker' in testVideo) return 'airplay';
+    return 'unsupported';
+  }, []);
+
+  const handleSmartTvConnect = useCallback(async () => {
+    if (isTvCasting) {
+      handleDisconnectTv();
+      return;
+    }
+    if (tvCastMode === 'presentation') {
+      await handlePresentToTv();
+      return;
+    }
+    if (tvCastMode === 'airplay') {
+      await handleAirplayToTv();
+      return;
+    }
+    triggerToast('Wireless TV cast requires Chrome, Edge, or Safari');
+  }, [isTvCasting, tvCastMode, handleDisconnectTv, handlePresentToTv, handleAirplayToTv, triggerToast]);
+
+  const effectiveFxMode = useMemo(() => {
+    if (isTvMode) return tvState.particleMode || 'snow';
+    if (fxMode === 'off') return 'off';
+    if (fxMode !== 'auto') return fxMode;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    return activeHoliday?.defaultFx || 'snow';
+  }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
 
   useEffect(() => {
     if (!isTvMode && isTvCasting) {
@@ -5017,15 +5041,6 @@ function MainApp() {
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={isTvCasting ? handleDisconnectTv : handlePresentToTv}
-                      className={`w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
-                        isTvCasting ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700'
-                      }`}
-                    >
-                      {isTvCasting ? 'Disconnect TV' : 'Present to TV'}
-                    </button>
                     <canvas ref={airplayCanvasRef} className="hidden" />
                     <video
                       ref={airplayVideoRef}
@@ -5036,10 +5051,24 @@ function MainApp() {
                     />
                     <button
                       type="button"
-                      onClick={handleAirplayToTv}
-                      className="w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-700"
+                      onClick={handleSmartTvConnect}
+                      className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
+                        isTvCasting
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : isAirplaying
+                          ? 'bg-indigo-600 hover:bg-indigo-700'
+                          : 'bg-sky-600 hover:bg-sky-700'
+                      }`}
                     >
-                      <span>{isAirplaying ? 'AirPlay Active (Switch TV)' : 'AirPlay to TV (16:9 Apple)'}</span>
+                      <span>
+                        {isTvCasting
+                          ? 'Disconnect TV'
+                          : isAirplaying
+                          ? 'AirPlay Active'
+                          : tvCastMode === 'airplay'
+                          ? 'AirPlay to TV'
+                          : 'Present to TV'}
+                      </span>
                     </button>
                   </div>
 
