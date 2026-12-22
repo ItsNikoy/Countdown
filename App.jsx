@@ -4397,34 +4397,34 @@ function MainApp() {
     const isTvToday = Boolean(tvState.celebrateText) || (targetMs > 0 && diffSecs === 0);
 
     return (
-      <div className={`h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br ${tvState.themeBg || 'from-slate-950 via-slate-900 to-indigo-950'} text-white flex flex-col items-center justify-center p-8 text-center relative select-none transition-all duration-700`}>
+      <div className={`h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br ${tvState.themeBg || 'from-slate-950 via-slate-900 to-indigo-950'} text-white flex flex-col items-center justify-center p-6 sm:p-8 text-center relative select-none transition-all duration-700`}>
         <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-10" />
-        <div className="relative z-20 max-w-5xl w-full space-y-6">
-          <h1 className="text-5xl sm:text-7xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
+        <div className="relative z-20 max-w-4xl w-full space-y-4 sm:space-y-5">
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
             {tvState.title}
           </h1>
           {isTvToday ? (
-            <div className="py-10 px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
-              <p className="font-serif text-4xl sm:text-6xl font-extrabold text-amber-300">
+            <div className="py-7 px-6 sm:py-8 sm:px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
+              <p className="font-serif text-3xl sm:text-5xl font-extrabold text-amber-300">
                 {tvState.celebrateText || `Happy ${tvState.title}! 🎉`}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-4 gap-4 sm:gap-6 max-w-4xl mx-auto">
+            <div className="grid grid-cols-4 gap-3 sm:gap-5 max-w-3xl mx-auto">
               {[
-                { label: 'Days', value: tvDays, colorClass: 'text-sky-300', glow: '0 0 28px rgba(125, 211, 252, 0.95), 0 0 52px rgba(56, 189, 248, 0.55)' },
-                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300', glow: '0 0 28px rgba(110, 231, 183, 0.95), 0 0 52px rgba(16, 185, 129, 0.55)' },
-                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300', glow: '0 0 28px rgba(253, 164, 175, 0.95), 0 0 52px rgba(244, 63, 94, 0.55)' },
-                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400', glow: '0 0 30px rgba(251, 191, 36, 1), 0 0 56px rgba(245, 158, 11, 0.6)' }
+                { label: 'Days', value: tvDays, colorClass: 'text-sky-300', glow: '0 0 24px rgba(125, 211, 252, 0.9), 0 0 44px rgba(56, 189, 248, 0.5)' },
+                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300', glow: '0 0 24px rgba(110, 231, 183, 0.9), 0 0 44px rgba(16, 185, 129, 0.5)' },
+                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300', glow: '0 0 24px rgba(253, 164, 175, 0.9), 0 0 44px rgba(244, 63, 94, 0.5)' },
+                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400', glow: '0 0 26px rgba(251, 191, 36, 0.95), 0 0 48px rgba(245, 158, 11, 0.55)' }
               ].map((unit, idx) => (
-                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white/15 shadow-2xl">
+                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-4 sm:p-6 rounded-3xl border border-white/15 shadow-2xl">
                   <span
-                    className={`block font-serif text-5xl sm:text-7xl font-extrabold tabular-nums ${unit.colorClass}`}
+                    className={`block font-serif text-4xl sm:text-6xl font-extrabold tabular-nums ${unit.colorClass}`}
                     style={{ textShadow: unit.glow }}
                   >
                     {String(unit.value).padStart(2, '0')}
                   </span>
-                  <span className="text-xs sm:text-base font-bold text-slate-300 uppercase tracking-widest mt-2 block">
+                  <span className="text-xs sm:text-sm font-bold text-slate-300 uppercase tracking-widest mt-1.5 block">
                     {unit.label}
                   </span>
                 </div>
@@ -4432,12 +4432,12 @@ function MainApp() {
             </div>
           )}
           {tvState.description && (
-            <p className="text-slate-200 text-lg sm:text-2xl max-w-3xl mx-auto leading-relaxed">
+            <p className="text-slate-200 text-base sm:text-xl max-w-2xl mx-auto leading-relaxed">
               {tvState.description}
             </p>
           )}
           {tvState.quote && (
-            <blockquote className="italic text-amber-200/85 text-base sm:text-xl font-serif max-w-2xl mx-auto">
+            <blockquote className="italic text-amber-200/85 text-sm sm:text-lg font-serif max-w-xl mx-auto">
               “{tvState.quote}”
             </blockquote>
           )}
