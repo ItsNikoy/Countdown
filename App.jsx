@@ -2916,21 +2916,39 @@ function MainApp() {
       return false;
     }
   });
-
+  const [fullscreenEventId, setFullscreenEventId] = useState(null);
+  const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('festive_pulse_dark_mode');
+      return saved === null ? true : saved === 'true';
+    } catch (e) {
+      return true;
+    }
+  });
+  const [fxMode, setFxMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('festive_pulse_fx_mode');
+      return FX_MODES.includes(saved) ? saved : 'auto';
+    } catch (e) {
+      return 'auto';
+    }
   });
   const [openChimeMenuLocation, setOpenChimeMenuLocation] = useState(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isConfettiActive, setIsConfettiActive] = useState(false);
   const [isKilled, setIsKilled] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const isConfettiActiveRef = useRef(isConfettiActive);
+  isConfettiActiveRef.current = isConfettiActive;
+  const setIsConfettiActiveRef = useRef(setIsConfettiActive);
+  setIsConfettiActiveRef.current = setIsConfettiActive;
+
   const isTvMode = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('mode') === 'tv';
   }, []);
 
-  const [isTvCasting, setIsTvCasting] = useState(false);
-  const presentationRequestRef = useRef(null);
-  const activePresentationConnRef = useRef(null);
   const [tvState, setTvState] = useState({
     title: 'Holiday Countdown',
     targetTimestamp: null,
@@ -2940,20 +2958,6 @@ function MainApp() {
     particleMode: 'snow',
     chimeEnabled: true,
   });
-
-  const [tvState, setTvState] = useState({
-    title: 'Holiday Countdown',
-    targetTimestamp: null,
-    description: '',
-    quote: '',
-    celebrateText: '',
-    particleMode: 'snow',
-    chimeEnabled: true,
-  });
-  const isConfettiActiveRef = useRef(isConfettiActive);
-  isConfettiActiveRef.current = isConfettiActive;
-  const setIsConfettiActiveRef = useRef(setIsConfettiActive);
-  setIsConfettiActiveRef.current = setIsConfettiActive;
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -2992,6 +2996,9 @@ function MainApp() {
   const navBarRef = useRef(null);
   const dashboardScrollRef = useRef(null);
   const fullscreenScrollRef = useRef(null);
+  const presentationRequestRef = useRef(null);
+  const activePresentationConnRef = useRef(null);
+  const [isTvCasting, setIsTvCasting] = useState(false);
   const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
@@ -3198,7 +3205,7 @@ function MainApp() {
       confettiEndTimeRef.current = perfNowMs + 20000;
     }
     setIsConfettiActive(true);
-        if (!isTvMode && isTvCasting && activePresentationConnRef.current?.state === 'connected') {
+    if (!isTvMode && isTvCasting && activePresentationConnRef.current?.state === 'connected') {
       try {
         activePresentationConnRef.current.send(
           JSON.stringify({ type: 'CONFETTI_BURST', count: 160, playChime: activeTrack !== 'off' })
@@ -3218,26 +3225,23 @@ function MainApp() {
     setIsKilled(true);
   }, [selectTrack]);
 
-  const filteredEvents = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return sortedCatalog.filter((item) => {
-      const matchesCategory =
-        activeCategory === 'all' ||
-        (activeCategory === 'winter'
-          ? WINTER_EVENT_IDS.has(item.id)
-          : activeCategory === 'canada'
-          ? CANADA_EVENT_IDS.has(item.id)
-          : item.category === activeCategory);
-      const matchesSearch =
-        !query ||
-        item.title.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query) ||
-        (Array.isArray(item.keywords) && item.keywords.some((kw) => kw.toLowerCase().includes(query)));
-      return matchesCategory && matchesSearch;
+  const countdownMap = useMemo(() => {
+    const map = {};
+    HOLIDAY_CATALOG.forEach((item) => {
+      map[item.id] = computeCountdown(item, now, targetTimeMode);
     });
-  }, [sortedCatalog, activeCategory, searchQuery]);
+    return map;
+  }, [now, targetTimeMode]);
 
-    const sendPresentationMessage = useCallback((payload) => {
+  const effectiveFxMode = useMemo(() => {
+    if (isTvMode) return tvState.particleMode || 'snow';
+    if (fxMode === 'off') return 'off';
+    if (fxMode !== 'auto') return fxMode;
+    const activeHoliday = fullscreenEvent || heroEvent;
+    return activeHoliday?.defaultFx || 'snow';
+  }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
+
+  const sendPresentationMessage = useCallback((payload) => {
     const conn = activePresentationConnRef.current;
     if (conn && conn.state === 'connected') {
       try {
@@ -3365,67 +3369,31 @@ function MainApp() {
     });
   }, [isTvMode]);
 
-  const effectiveFxMode = useMemo(() => {
-    if (isTvMode) return tvState.particleMode || 'snow';
-    if (fxMode === 'off') return 'off';
-    if (fxMode !== 'auto') return fxMode;
-    const activeHoliday = fullscreenEvent || heroEvent;
-    return activeHoliday?.defaultFx || 'snow';
-  }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
-  effectiveFxModeRef.current = effectiveFxMode;
-
   useEffect(() => {
-    const endHour = 24;
-    const activeEvent = fullscreenEvent || heroEvent;
-    const matchingHoliday = activeEvent && (() => {
-      const base = getDynamicHolidayDateForYear(activeEvent, now.getFullYear());
-      if (now.getMonth() !== base.getMonth() || now.getDate() !== base.getDate()) return false;
-      const startHour = activeEvent.isDST ? 2 : targetTimeMode === 'PM' ? 12 : 0;
-      const currentHour = now.getHours();
-      return currentHour >= startHour && currentHour < endHour;
-    })() ? activeEvent : null;
+    effectiveFxModeRef.current = effectiveFxMode;
+  }, [effectiveFxMode]);
 
-    const perfNowMs = performance.now();
+  const filteredEvents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sortedCatalog.filter((item) => {
+      const matchesCategory =
+        activeCategory === 'all' ||
+        (activeCategory === 'winter'
+          ? WINTER_EVENT_IDS.has(item.id)
+          : activeCategory === 'canada'
+          ? CANADA_EVENT_IDS.has(item.id)
+          : item.category === activeCategory);
 
-    if (matchingHoliday) {
-      const windowKey = `${matchingHoliday.id}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-      if (dismissedHolidayWindowRef.current !== windowKey) {
-        const syncedNowMs = getSyncedNowMs();
-        const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), endHour, 0, 0, 0);
-        const remainingMs = Math.max(0, endDate.getTime() - syncedNowMs);
+      if (!matchesCategory) return false;
+      if (!q) return true;
 
-        if (remainingMs > 0) {
-          if (confettiEndTimeRef.current === 0) {
-            resetConfettiPositionsRef.current?.();
-            confettiDurationMsRef.current = remainingMs;
-            confettiFadeOutStartRef.current = perfNowMs + Math.max(0, remainingMs - 1500);
-            confettiEndTimeRef.current = perfNowMs + remainingMs;
-            setIsConfettiActive(true);
-          } else if (perfNowMs >= confettiEndTimeRef.current) {
-            confettiFadeOutStartRef.current = 0;
-            confettiEndTimeRef.current = 0;
-            setIsConfettiActive(false);
-          }
-        }
-      }
-    } else if (confettiEndTimeRef.current > 0) {
-      if (perfNowMs >= confettiEndTimeRef.current) {
-        confettiFadeOutStartRef.current = 0;
-        confettiEndTimeRef.current = 0;
-        setIsConfettiActive(false);
-      } else if (confettiFadeOutStartRef.current === 0 || perfNowMs < confettiFadeOutStartRef.current) {
-        confettiFadeOutStartRef.current = perfNowMs;
-        confettiEndTimeRef.current = perfNowMs + 1500;
-      }
-    }
-  }, [dayKey, now.getHours(), targetTimeMode, fullscreenEvent, heroEvent, activeCategory, sortOrder]);
-  const countdownMap = useMemo(() => {
-    const map = {};
-    HOLIDAY_CATALOG.forEach((item) => {
-      map[item.id] = computeCountdown(item, now, targetTimeMode);
+      const inTitle = item.title.toLowerCase().includes(q);
+      const inDesc = item.description.toLowerCase().includes(q);
+      const inCat = item.category.toLowerCase().includes(q);
+      const inKeywords = Array.isArray(item.keywords) && item.keywords.some((k) => k.toLowerCase().includes(q));
+      return inTitle || inDesc || inCat || inKeywords;
     });
-    return map;
-  }, [now, targetTimeMode]);
+  }, [sortedCatalog, activeCategory, searchQuery]);
 
   const heroTime = useMemo(
     () => (heroEvent ? countdownMap[heroEvent.id] : null),
@@ -4403,62 +4371,6 @@ function MainApp() {
     e.preventDefault();
   }, []);
 
-    if (isTvMode) {
-    const targetMs = Number(tvState.targetTimestamp || 0);
-    const diffSecs = Math.max(0, Math.floor((targetMs - now.getTime()) / 1000));
-    const tvDays = Math.floor(diffSecs / 86400);
-    const tvHours = Math.floor((diffSecs % 86400) / 3600);
-    const tvMins = Math.floor((diffSecs % 3600) / 60);
-    const tvSecs = diffSecs % 60;
-    const isTvToday = Boolean(tvState.celebrateText) || (targetMs > 0 && diffSecs === 0);
-
-    return (
-      <div className="h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col items-center justify-center p-8 text-center relative select-none">
-        <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-10" />
-        <div className="relative z-20 max-w-5xl w-full space-y-6">
-          <h1 className="text-5xl sm:text-7xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
-            {tvState.title}
-          </h1>
-          {isTvToday ? (
-            <div className="py-10 px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
-              <p className="font-serif text-4xl sm:text-6xl font-extrabold text-amber-300">
-                {tvState.celebrateText || `Happy ${tvState.title}! 🎉`}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-4 gap-4 sm:gap-6 max-w-4xl mx-auto">
-              {[
-                { label: 'Days', value: tvDays, colorClass: 'text-sky-300' },
-                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300' },
-                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300' },
-                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400' }
-              ].map((unit, idx) => (
-                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white/15 shadow-2xl">
-                  <span className={`block font-serif text-5xl sm:text-7xl font-extrabold tabular-nums ${unit.colorClass}`}>
-                    {String(unit.value).padStart(2, '0')}
-                  </span>
-                  <span className="text-xs sm:text-base font-bold text-slate-300 uppercase tracking-widest mt-2 block">
-                    {unit.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          {tvState.description && (
-            <p className="text-slate-200 text-lg sm:text-2xl max-w-3xl mx-auto leading-relaxed">
-              {tvState.description}
-            </p>
-          )}
-          {tvState.quote && (
-            <blockquote className="italic text-amber-200/85 text-base sm:text-xl font-serif max-w-2xl mx-auto">
-              “{tvState.quote}”
-            </blockquote>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   if (isTvMode) {
     const targetMs = Number(tvState.targetTimestamp || 0);
     const diffSecs = Math.max(0, Math.floor((targetMs - now.getTime()) / 1000));
@@ -4514,7 +4426,6 @@ function MainApp() {
       </div>
     );
   }
-
 
   if (isKilled) {
     throw new Error('Dashboard manually halted via Kill Switch');
@@ -5013,18 +4924,16 @@ function MainApp() {
                         <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
                       </button>
                     </div>
-                                        <button
+
+                    <button
                       type="button"
                       onClick={isTvCasting ? handleDisconnectTv : handlePresentToTv}
                       className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
-                        isTvCasting
-                          ? 'bg-emerald-600 hover:bg-emerald-700'
-                          : 'bg-sky-600 hover:bg-sky-700'
+                        isTvCasting ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700'
                       }`}
                     >
-                      <span>{isTvCasting ? 'Disconnect TV (16:9 Live)' : 'Present to TV (16:9)'}</span>
+                      {isTvCasting ? 'Disconnect TV (16:9 Live)' : 'Present to TV (16:9)'}
                     </button>
-
                   </div>
 
                   {/* Kill Switch */}
