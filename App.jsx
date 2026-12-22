@@ -2925,6 +2925,9 @@ function MainApp() {
   });
   const [isCastViewOpen, setIsCastViewOpen] = useState(false);
   const castCanvasRef = useRef(null);
+  const presentationRequestRef = useRef(null);
+  const activePresentationConnRef = useRef(null);
+  const remotePlaybackTargetRef = useRef(null);
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
   const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -3023,6 +3026,78 @@ function MainApp() {
     setToastMessage(msg);
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
+  }, []);
+
+  const startTvCast = useCallback(async () => {
+    let hardwareCastStarted = false;
+
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        'presentation' in navigator &&
+        typeof window !== 'undefined' &&
+        'PresentationRequest' in window
+      ) {
+        const castUrl = typeof window.location !== 'undefined' ? window.location.href : '';
+        if (castUrl && /^https?:/i.test(castUrl)) {
+          if (!presentationRequestRef.current) {
+            presentationRequestRef.current = new window.PresentationRequest([castUrl]);
+          }
+          const connection = await presentationRequestRef.current.start();
+          if (connection) {
+            activePresentationConnRef.current = connection;
+            hardwareCastStarted = true;
+          }
+        }
+      }
+    } catch (e) {
+      hardwareCastStarted = false;
+    }
+
+    if (!hardwareCastStarted) {
+      try {
+        const mediaEl =
+          typeof document !== 'undefined'
+            ? document.querySelector('video, audio[src], audio')
+            : null;
+        if (mediaEl && mediaEl.remote && typeof mediaEl.remote.prompt === 'function') {
+          remotePlaybackTargetRef.current = mediaEl.remote;
+          await mediaEl.remote.prompt();
+          hardwareCastStarted = true;
+        }
+      } catch (e) {
+        hardwareCastStarted = false;
+      }
+    }
+
+    setIsCastViewOpen(true);
+    if (hardwareCastStarted) {
+      triggerToast('Cast request sent to TV — synced view & chimes ready');
+    } else {
+      triggerToast('No TV receiver detected — opened synced Cast TV View');
+    }
+  }, [triggerToast]);
+
+  const stopTvCast = useCallback(() => {
+    try {
+      if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
+        activePresentationConnRef.current.terminate();
+      }
+    } catch (e) {}
+    activePresentationConnRef.current = null;
+    remotePlaybackTargetRef.current = null;
+    setIsCastViewOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      try {
+        if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
+          activePresentationConnRef.current.terminate();
+        }
+      } catch (e) {}
+      activePresentationConnRef.current = null;
+    };
   }, []);
 
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
@@ -4694,8 +4769,7 @@ function MainApp() {
                         type="button"
                         onClick={() => {
                           setIsSettingsOpen(false);
-                          setIsCastViewOpen(true);
-                          triggerToast('Cast TV View opened — confetti, effects & chimes synced');
+                          startTvCast();
                         }}
                         className="w-full p-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow transition flex items-center justify-center space-x-2"
                       >
@@ -5203,10 +5277,7 @@ function MainApp() {
             </button>
 
             <button
-              onClick={() => {
-                setIsCastViewOpen(true);
-                triggerToast('Cast TV View opened — confetti, effects & chimes synced');
-              }}
+              onClick={startTvCast}
               className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1 sm:space-x-1.5 transition shadow-lg"
             >
               <IconMaximize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300" />
@@ -5353,7 +5424,7 @@ function MainApp() {
             <canvas ref={castCanvasRef} className="fixed inset-0 pointer-events-none z-[225]" />
             <button
               aria-label="Exit Cast TV View"
-              onClick={() => setIsCastViewOpen(false)}
+              onClick={stopTvCast}
               className="fixed top-4 right-4 z-[230] w-12 h-12 rounded-full bg-transparent opacity-0 hover:opacity-100 hover:bg-white/15 focus:opacity-100 active:opacity-100 transition-opacity flex items-center justify-center"
             >
               <IconX className="w-6 h-6 text-white" />
