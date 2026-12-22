@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Countdown TV Controller</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 1rem;
+      background: #090d16;
+      color: #f8fafc;
+    }
+    .card {
+      background: #1e293b;
+      padding: 1.25rem;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .status-bar {
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      background: #0f172a;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+    .status-bar.connected { color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); }
+    label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: #cbd5e1; }
+    input, select, button {
+      padding: 0.75rem;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 1rem;
+    }
+    .row { display: flex; gap: 0.6rem; }
+    .row > * { flex: 1; }
+    button {
+      background: #2563eb;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.cast-btn { background: #10b981; color: #052e16; }
+    button.confetti-btn { background: #f43f5e; }
+    button.disconnect-btn { background: #475569; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>TV Screen Controller</h2>
+    <div id="status" class="status-bar">Checking for TV displays...</div>
+
+    <div class="row">
+      <button id="cast-btn" class="cast-btn">Present to TV</button>
+      <button id="disconnect-btn" class="disconnect-btn" disabled>Disconnect</button>
+    </div>
+
+    <label>Event Title
+      <input type="text" id="title" value="New Year Countdown" />
+    </label>
+
+    <label>Target Date & Time
+      <input type="datetime-local" id="target-time" />
+    </label>
+
+    <label>Description
+      <input type="text" id="description" value="Widescreen 16:9 Live Display" />
+    </label>
+
+    <label>Quote
+      <input type="text" id="quote" value="The best is yet to come." />
+    </label>
+
+    <label>Celebration Banner (Optional)
+      <input type="text" id="celebrate-text" placeholder="HAPPY NEW YEAR!" />
+    </label>
+
+    <div class="row">
+      <label>Particles
+        <select id="particle-mode">
+          <option value="snow">Snow</option>
+          <option value="hearts">Hearts</option>
+          <option value="none">None</option>
+        </select>
+      </label>
+
+      <label>Chime on Zero
+        <select id="chime-enabled">
+          <option value="true">Enabled</option>
+          <option value="false">Muted</option>
+        </select>
+      </label>
+    </div>
+
+    <button id="sync-btn" disabled>Update TV Screen</button>
+    <button id="confetti-btn" class="confetti-btn" disabled>Launch Confetti + Chime</button>
+  </div>
+
+  <script>
+    const RECEIVER_URL = new URL('./receiver.html?mode=tv', window.location.href).href;
+
+    const statusEl = document.getElementById('status');
+    const castBtn = document.getElementById('cast-btn');
+    const disconnectBtn = document.getElementById('disconnect-btn');
+    const syncBtn = document.getElementById('sync-btn');
+    const confettiBtn = document.getElementById('confetti-btn');
+
+    let presentationRequest = null;
+    let activeConnection = null;
+
+    const defaultDate = new Date(Date.now() + 3600 * 1000);
+    defaultDate.setMinutes(defaultDate.getMinutes() - defaultDate.getTimezoneOffset());
+    document.getElementById('target-time').value = defaultDate.toISOString().slice(0, 16);
+
+    function setConnectedUI(isConnected, label) {
+      statusEl.textContent = label;
+      statusEl.classList.toggle('connected', isConnected);
+      syncBtn.disabled = !isConnected;
+      confettiBtn.disabled = !isConnected;
+      disconnectBtn.disabled = !isConnected;
+    }
+
+    function sendPayload(payload) {
+      if (activeConnection && activeConnection.state === 'connected') {
+        activeConnection.send(JSON.stringify(payload));
+      }
+    }
+
+    function syncState() {
+      const targetVal = document.getElementById('target-time').value;
+      const targetTimestamp = targetVal ? new Date(targetVal).getTime() : Date.now();
+
+      sendPayload({
+        type: 'SYNC_STATE',
+        state: {
+          title: document.getElementById('title').value,
+          targetTimestamp,
+          description: document.getElementById('description').value,
+          quote: document.getElementById('quote').value,
+          celebrateText: document.getElementById('celebrate-text').value,
+          particleMode: document.getElementById('particle-mode').value,
+          chimeEnabled: document.getElementById('chime-enabled').value === 'true',
+        },
+      });
+    }
+
+    function attachConnection(conn) {
+      activeConnection = conn;
+
+      conn.addEventListener('connect', () => {
+        setConnectedUI(true, 'Connected to TV (16:9 Presentation Active)');
+        syncState();
+      });
+
+      conn.addEventListener('message', (event) => {
+        console.log('TV Receiver replied:', event.data);
+      });
+
+      conn.addEventListener('close', () => {
+        activeConnection = null;
+        setConnectedUI(false, 'Disconnected from TV');
+      });
+
+      conn.addEventListener('terminate', () => {
+        activeConnection = null;
+        setConnectedUI(false, 'Presentation terminated');
+      });
+
+      if (conn.state === 'connected') {
+        setConnectedUI(true, 'Connected to TV (16:9 Presentation Active)');
+        syncState();
+      }
+    }
+
+    if ('PresentationRequest' in window) {
+      presentationRequest = new PresentationRequest([RECEIVER_URL]);
+      navigator.presentation.defaultRequest = presentationRequest;
+
+      presentationRequest.getAvailability()
+        .then((availability) => {
+          const updateAvail = () => {
+            if (!activeConnection) {
+              setConnectedUI(
+                false,
+                availability.value
+                  ? 'TV display available — ready to cast'
+                  : 'Searching for TV displays on Wi-Fi...'
+              );
+            }
+          };
+          updateAvail();
+          availability.addEventListener('change', updateAvail);
+        })
+        .catch(() => {
+          setConnectedUI(false, 'Ready — tap "Present to TV" to select a screen');
+        });
+    } else {
+      setConnectedUI(false, 'Presentation API not supported in this browser (Use Chrome on Android/Desktop)');
+      castBtn.disabled = true;
+    }
+
+    castBtn.addEventListener('click', async () => {
+      if (!presentationRequest) return;
+      try {
+        const conn = await presentationRequest.start();
+        attachConnection(conn);
+      } catch (err) {
+        console.warn('Presentation start canceled or failed:', err);
+      }
+    });
+
+    disconnectBtn.addEventListener('click', () => {
+      if (activeConnection) {
+        activeConnection.terminate();
+      }
+    });
+
+    syncBtn.addEventListener('click', syncState);
+
+    confettiBtn.addEventListener('click', () => {
+      sendPayload({ type: 'CONFETTI_BURST', count: 180, playChime: true });
+    });
+  </script>
+</body>
+</html>
