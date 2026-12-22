@@ -3220,11 +3220,12 @@ function MainApp() {
   }, [sortedCatalog, activeCategory, searchQuery]);
 
   const effectiveFxMode = useMemo(() => {
+    if (isTvMode) return tvState.particleMode || 'snow';
     if (fxMode === 'off') return 'off';
     if (fxMode !== 'auto') return fxMode;
     const activeHoliday = fullscreenEvent || heroEvent;
     return activeHoliday?.defaultFx || 'snow';
-  }, [fxMode, fullscreenEvent, heroEvent]);
+  }, [isTvMode, tvState.particleMode, fxMode, fullscreenEvent, heroEvent]);
   effectiveFxModeRef.current = effectiveFxMode;
 
   useEffect(() => {
@@ -4255,6 +4256,62 @@ function MainApp() {
   const handleBlockClipboard = useCallback((e) => {
     e.preventDefault();
   }, []);
+
+    if (isTvMode) {
+    const targetMs = Number(tvState.targetTimestamp || 0);
+    const diffSecs = Math.max(0, Math.floor((targetMs - now.getTime()) / 1000));
+    const tvDays = Math.floor(diffSecs / 86400);
+    const tvHours = Math.floor((diffSecs % 86400) / 3600);
+    const tvMins = Math.floor((diffSecs % 3600) / 60);
+    const tvSecs = diffSecs % 60;
+    const isTvToday = Boolean(tvState.celebrateText) || (targetMs > 0 && diffSecs === 0);
+
+    return (
+      <div className="h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col items-center justify-center p-8 text-center relative select-none">
+        <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-10" />
+        <div className="relative z-20 max-w-5xl w-full space-y-6">
+          <h1 className="text-5xl sm:text-7xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
+            {tvState.title}
+          </h1>
+          {isTvToday ? (
+            <div className="py-10 px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
+              <p className="font-serif text-4xl sm:text-6xl font-extrabold text-amber-300">
+                {tvState.celebrateText || `Happy ${tvState.title}! 🎉`}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-4 sm:gap-6 max-w-4xl mx-auto">
+              {[
+                { label: 'Days', value: tvDays, colorClass: 'text-sky-300' },
+                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300' },
+                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300' },
+                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400' }
+              ].map((unit, idx) => (
+                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white/15 shadow-2xl">
+                  <span className={`block font-serif text-5xl sm:text-7xl font-extrabold tabular-nums ${unit.colorClass}`}>
+                    {String(unit.value).padStart(2, '0')}
+                  </span>
+                  <span className="text-xs sm:text-base font-bold text-slate-300 uppercase tracking-widest mt-2 block">
+                    {unit.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {tvState.description && (
+            <p className="text-slate-200 text-lg sm:text-2xl max-w-3xl mx-auto leading-relaxed">
+              {tvState.description}
+            </p>
+          )}
+          {tvState.quote && (
+            <blockquote className="italic text-amber-200/85 text-base sm:text-xl font-serif max-w-2xl mx-auto">
+              “{tvState.quote}”
+            </blockquote>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (isKilled) {
     throw new Error('Dashboard manually halted via Kill Switch');
