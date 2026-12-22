@@ -2923,6 +2923,7 @@ function MainApp() {
       return false;
     }
   });
+  const [castWindow, setCastWindow] = useState(null);
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
   const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -3310,73 +3311,100 @@ function MainApp() {
     }, 580);
   }, [fullscreenEventId, isExitingFullscreen, restoreTrackAfterFullscreen, activeSpotlightTrack]);
 
+  const closeCastWindow = useCallback(() => {
+    setCastWindow((prev) => {
+      if (prev && !prev.closed) {
+        try {
+          prev.close();
+        } catch (e) {}
+      }
+      return null;
+    });
+  }, []);
+
+  const openCastWindow = useCallback((eventObj) => {
+    const target = eventObj || fullscreenEvent || heroEvent;
+    if (!target) return;
+    if (!fullscreenEventId) {
+      setFullscreenEventId(target.id);
+    }
+
+    if (castWindow && !castWindow.closed) {
+      castWindow.focus();
+      return;
+    }
+
+    const popup = window.open(
+      '',
+      'FestivePulseCastTV',
+      'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no'
+    );
+    if (!popup) {
+      triggerToast('Popup blocked—allow popups to open the separate TV window.');
+      return;
+    }
+
+    const doc = popup.document;
+    doc.title = `${target.title} — TV Cast Display`;
+    doc.documentElement.style.backgroundColor = '#020617';
+    doc.documentElement.style.margin = '0';
+    doc.documentElement.style.padding = '0';
+    doc.body.style.backgroundColor = '#020617';
+    doc.body.style.margin = '0';
+    doc.body.style.padding = '0';
+    doc.body.style.overflow = 'hidden';
+
+    // Copy active stylesheets (Tailwind / fonts) so the separate TV window matches seamlessly
+    Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).forEach((node) => {
+      try {
+        doc.head.appendChild(node.cloneNode(true));
+      } catch (e) {}
+    });
+
+    popup.addEventListener('beforeunload', () => {
+      setCastWindow(null);
+    });
+
+    setCastWindow(popup);
+    triggerToast('Separate TV / Cast window opened — UI stays on this device!');
+  }, [castWindow, fullscreenEvent, heroEvent, fullscreenEventId, triggerToast]);
+
   useEffect(() => {
     return () => {
       clearFullscreenTrackRestore();
-    };
-  }, [clearFullscreenTrackRestore]);
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
-      const inNavChime = navChimeMenuRef.current && navChimeMenuRef.current.contains(e.target);
-      const inFs = fsChimeMenuRef.current && fsChimeMenuRef.current.contains(e.target);
-      if (!inSettings) setIsSettingsOpen(false);
-      if (!inNavChime && !inFs) setOpenChimeMenuLocation(null);
-    };
-
-    const handleKeyDown = (e) => {
-      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-      if (e.key === 'Escape') {
-        if (openChimeMenuLocation) {
-          setOpenChimeMenuLocation(null);
-        } else if (isSettingsOpen) {
-          setIsSettingsOpen(false);
-        } else if (fullscreenEventId) {
-          handleCloseFullscreen();
-        }
-      } else if (e.key.toLowerCase() === 'm') {
-        togglePlayPause();
-      } else if (e.key.toLowerCase() === 'c') {
-        toggleConfettiWaterfall('Celebration Confetti!');
+      if (castWindow && !castWindow.closed) {
+        try {
+          castWindow.close();
+        } catch (e) {}
       }
     };
+  }, [clearFullscreenTrackRestore, castWindow]);
 
-    document.addEventListener('pointerdown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('pointerdown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId, handleCloseFullscreen]);
-
-  // Exact wall-clock second-boundary aligned tick loop (synced with time servers, local clock fallback offline)
   useEffect(() => {
-    let timeoutId;
-    let heartbeatId;
-    let reconnectTimers = [];
     let isCancelled = false;
+    let timeoutId = null;
+    let heartbeatId = null;
+    let reconnectTimers = [];
     let lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
 
     const emitCurrentSecond = (force = false) => {
-      const syncedMs = getSyncedNowMs();
-      const currentSec = Math.floor(syncedMs / 1000);
-      const snappedSecondMs = currentSec * 1000;
+      if (isCancelled) return;
+      const syncedNowMs = getSyncedNowMs();
+      const currentSec = Math.floor(syncedNowMs / 1000);
       if (force || currentSec !== lastEmittedSec) {
         lastEmittedSec = currentSec;
-        setNow((prev) => (prev.getTime() === snappedSecondMs ? prev : new Date(snappedSecondMs)));
+        setNow(new Date(currentSec * 1000));
       }
     };
 
     const scheduleNextTick = () => {
-      clearTimeout(timeoutId);
       if (isCancelled) return;
-      const syncedMs = getSyncedNowMs();
-      const nextSecondMs = (Math.floor(syncedMs / 1000) + 1) * 1000;
-      const msUntilNextSecond = Math.max(1, nextSecondMs - syncedMs);
+      clearTimeout(timeoutId);
+      const syncedNowMs = getSyncedNowMs();
+      const msUntilNextSecond = Math.max(20, 1000 - (syncedNowMs % 1000));
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        emitCurrentSecond(false);
+        emitCurrentSecond(true);
         scheduleNextTick();
       }, msUntilNextSecond);
     };
@@ -4681,7 +4709,8 @@ function MainApp() {
                       onClick={() => {
                         const next = !isCastCleanMode;
                         setIsCastCleanMode(next);
-                        triggerToast(next ? 'Cast / TV Mode On (Fullscreen UI hidden)' : 'Cast / TV Mode Off');
+                        if (!next) closeCastWindow();
+                        triggerToast(next ? 'Cast / TV Mode On' : 'Cast / TV Mode Off');
                       }}
                       className={`w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition ${
                         isCastCleanMode
@@ -4694,7 +4723,7 @@ function MainApp() {
                       <div className="text-left min-w-0 pr-2">
                         <div className="truncate">Cast / TV Presentation Mode</div>
                         <div className="text-[10px] font-normal text-slate-400 truncate">
-                          Hide all UI in Fullscreen (Esc to exit)
+                          Keep UI here, send clean countdown to TV window
                         </div>
                       </div>
                       <span
@@ -4709,6 +4738,17 @@ function MainApp() {
                         />
                       </span>
                     </button>
+
+                    {isCastCleanMode && (
+                      <button
+                        type="button"
+                        onClick={() => (castWindow && !castWindow.closed ? closeCastWindow() : openCastWindow(fullscreenEvent || heroEvent))}
+                        className="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow transition flex items-center justify-center space-x-1.5"
+                      >
+                        <IconMaximize className="w-3.5 h-3.5" />
+                        <span>{castWindow && !castWindow.closed ? 'Close Separate TV Window' : 'Open Separate TV Window'}</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Finish Countdown Target */}
@@ -5168,8 +5208,21 @@ function MainApp() {
           </div>
 
           {/* Keep fullscreen controls above the particle canvas so buttons and popovers remain clickable */}
-          {!isCastCleanMode ? (
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[160] shrink-0">
+            {isCastCleanMode && (
+              <button
+                type="button"
+                onClick={() => (castWindow && !castWindow.closed ? closeCastWindow() : openCastWindow(fullscreenEvent))}
+                className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl backdrop-blur-md border text-[11px] sm:text-xs font-semibold flex items-center space-x-1 transition shadow-lg ${
+                  castWindow && !castWindow.closed
+                    ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                    : 'bg-amber-500/25 border-amber-400/50 text-amber-200 hover:bg-amber-500/35'
+                }`}
+              >
+                <IconMaximize className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>{castWindow && !castWindow.closed ? 'TV Live' : 'Cast TV'}</span>
+              </button>
+            )}
             <div
               aria-label="Current local time"
               className="fs-toolbar-time-top hidden sm:flex px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/20 text-xs sm:text-sm font-mono font-semibold tabular-nums items-center space-x-2 shadow-lg"
@@ -5247,16 +5300,6 @@ function MainApp() {
               <IconX className="w-4 h-4 sm:w-6 sm:h-6" />
             </button>
           </div>
-          ) : (
-            <button
-              type="button"
-              aria-label="Exit Cast / TV Fullscreen"
-              onClick={handleCloseFullscreen}
-              className="fixed top-4 right-4 z-[160] p-3 rounded-full opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity bg-black/50 backdrop-blur-md border border-white/20 text-white"
-            >
-              <IconX className="w-5 h-5" />
-            </button>
-          )}
 
           <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
             <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
@@ -5347,6 +5390,72 @@ function MainApp() {
         </div>
       )}
 
+      {/* Separate Clean Widescreen TV / Cast Window (no UI controls) */}
+      {castWindow && !castWindow.closed && (fullscreenEvent || heroEvent) && (() => {
+        const tvEvent = fullscreenEvent || heroEvent;
+        const tvTime = countdownMap[tvEvent.id] || computeCountdown(tvEvent, now, targetTimeMode);
+        return ReactDOM.createPortal(
+          <div
+            className={`fixed inset-0 w-screen h-screen flex flex-col items-center justify-center p-10 bg-gradient-to-br ${tvEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white overflow-hidden select-none`}
+          >
+            <div className="animate-fs-watermark absolute top-1/2 left-1/2 opacity-10 pointer-events-none">
+              <IconMapper name={tvEvent.icon} className="w-[34rem] h-[34rem]" />
+            </div>
+
+            <div className="max-w-6xl w-full text-center space-y-6 relative z-10">
+              <div className="inline-flex items-center space-x-2 px-5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-sm font-bold uppercase tracking-widest border border-white/20">
+                <IconMapper name={tvEvent.icon} className="w-4 h-4" />
+                <span>{tvEvent.category} Celebration</span>
+              </div>
+
+              <h2 className="text-6xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
+                {tvEvent.title}
+              </h2>
+
+              {tvTime.isToday ? (
+                <div className="py-10 px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
+                  <span className="text-base font-bold uppercase tracking-widest text-amber-300 block mb-2">
+                    CELEBRATING TODAY 🎉
+                  </span>
+                  <p className="font-serif text-5xl md:text-7xl font-extrabold text-white">
+                    Happy {tvEvent.title}!
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-6 max-w-5xl mx-auto">
+                  {[
+                    { label: 'Days', value: tvTime.days, colorClass: 'text-sky-300', glow: '0 0 32px rgba(125, 211, 252, 0.95), 0 0 58px rgba(56, 189, 248, 0.55)' },
+                    { label: 'Hours', value: tvTime.hours, colorClass: 'text-emerald-300', glow: '0 0 32px rgba(110, 231, 183, 0.95), 0 0 58px rgba(16, 185, 129, 0.55)' },
+                    { label: 'Minutes', value: tvTime.minutes, colorClass: 'text-rose-300', glow: '0 0 32px rgba(253, 164, 175, 0.95), 0 0 58px rgba(244, 63, 94, 0.55)' },
+                    { label: 'Seconds', value: tvTime.seconds, colorClass: 'text-amber-400', glow: '0 0 34px rgba(251, 191, 36, 1), 0 0 62px rgba(245, 158, 11, 0.6)' }
+                  ].map((unit, idx) => (
+                    <div key={idx} className="bg-slate-950/60 backdrop-blur-xl p-8 rounded-3xl border border-white/15 shadow-2xl">
+                      <span className={`block font-serif text-6xl md:text-8xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
+                        {String(unit.value).padStart(2, '0')}
+                      </span>
+                      <span className="text-sm md:text-base font-bold text-slate-300 uppercase tracking-widest mt-2 block">
+                        {unit.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-slate-200 text-lg md:text-2xl max-w-3xl mx-auto leading-relaxed">
+                {tvEvent.description}
+              </p>
+
+              {tvEvent.quote && (
+                <blockquote className="italic text-amber-200/85 text-base md:text-xl font-serif max-w-2xl mx-auto">
+                  “{tvEvent.quote}”
+                </blockquote>
+              )}
+            </div>
+          </div>,
+          castWindow.document.body
+        );
+      })()}
+
       <ToastPortal message={toastMessage} />
       {!fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
@@ -5356,7 +5465,7 @@ function MainApp() {
           scrollContainerRef={dashboardScrollRef}
         />
       )}
-      {fullscreenEvent && !isExitingFullscreen && !isCastCleanMode && (
+      {fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="fullscreen"
           isDarkMode={true}
