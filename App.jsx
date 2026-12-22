@@ -2653,13 +2653,15 @@ const ToastPortal = React.memo(({ message }) => {
   );
 });
 
-const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFullscreen = false }) => (
+const ChimePopover = React.memo(({ activeTrack, isDarkMode, onSelectTrack, isFullscreen = false, navHeight = 84 }) => (
   <div
     role="menu"
     aria-label="Audio track selection"
-    className={`fp-dashboard-scroll fixed inset-x-3 ${
-      isFullscreen ? 'top-14' : 'top-20'
-    } sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-80 max-h-[80vh] overflow-y-auto rounded-2xl p-3 shadow-2xl border backdrop-blur-xl z-[9999] animate-in fade-in zoom-in-95 duration-150 ${
+    style={{
+      top: isFullscreen ? '3.5rem' : `${Math.max(64, navHeight + 8)}px`,
+      maxHeight: `calc(100dvh - ${isFullscreen ? '4.25rem' : `${Math.max(72, navHeight + 16)}px`})`
+    }}
+    className={`fp-dashboard-scroll fixed inset-x-3 sm:inset-auto sm:right-4 lg:right-8 w-auto sm:w-80 overflow-y-auto rounded-2xl p-3 shadow-2xl border backdrop-blur-xl z-[9999] animate-in fade-in zoom-in-95 duration-150 ${
       isDarkMode ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'
     }`}
   >
@@ -3050,8 +3052,6 @@ function MainApp() {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
-
-  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 
   const sortedCatalog = useMemo(() => {
     const refDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
@@ -3694,7 +3694,7 @@ function MainApp() {
       const msUntilNextSecond = Math.max(0, nextSecondMs - syncedMs);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        emitCurrentSecond(false);
+        emitCurrentSecond(true);
         scheduleNextTick();
       }, msUntilNextSecond);
     };
@@ -3739,7 +3739,7 @@ function MainApp() {
       ) {
         refreshTimeSync(false);
       }
-      emitCurrentSecond(false);
+      emitCurrentSecond(true);
     }, 100);
     const resyncIntervalId = setInterval(() => {
       if (!isCancelled && !isOfflineNow()) {
@@ -4589,34 +4589,34 @@ function MainApp() {
     const isTvToday = Boolean(tvState.celebrateText) || (targetMs > 0 && diffSecs === 0);
 
     return (
-      <div className={`h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br ${tvState.themeBg || 'from-slate-950 via-slate-900 to-indigo-950'} text-white flex flex-col items-center justify-center p-6 sm:p-8 text-center relative select-none transition-all duration-700`}>
+      <div className={`h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br ${tvState.themeBg || 'from-slate-950 via-slate-900 to-indigo-950'} text-white flex flex-col items-center justify-center p-5 sm:p-7 text-center relative select-none transition-all duration-700`}>
         <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-10" />
-        <div className="relative z-20 max-w-4xl w-full space-y-4 sm:space-y-5">
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
+        <div className="relative z-20 max-w-3xl w-full space-y-3 sm:space-y-4">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
             {tvState.title}
           </h1>
           {isTvToday ? (
-            <div className="py-7 px-6 sm:py-8 sm:px-8 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
-              <p className="font-serif text-3xl sm:text-5xl font-extrabold text-amber-300">
+            <div className="py-5 px-5 sm:py-6 sm:px-7 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/50 shadow-2xl animate-pulse">
+              <p className="font-serif text-2xl sm:text-4xl font-extrabold text-amber-300">
                 {tvState.celebrateText || `Happy ${tvState.title}! 🎉`}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-4 gap-3 sm:gap-5 max-w-3xl mx-auto">
+            <div className="grid grid-cols-4 gap-2.5 sm:gap-4 max-w-2xl mx-auto">
               {[
                 { label: 'Days', value: tvDays, colorClass: 'text-sky-300', glow: '0 0 24px rgba(125, 211, 252, 0.9), 0 0 44px rgba(56, 189, 248, 0.5)' },
                 { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300', glow: '0 0 24px rgba(110, 231, 183, 0.9), 0 0 44px rgba(16, 185, 129, 0.5)' },
                 { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300', glow: '0 0 24px rgba(253, 164, 175, 0.9), 0 0 44px rgba(244, 63, 94, 0.5)' },
                 { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400', glow: '0 0 26px rgba(251, 191, 36, 0.95), 0 0 48px rgba(245, 158, 11, 0.55)' }
               ].map((unit, idx) => (
-                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-4 sm:p-6 rounded-3xl border border-white/15 shadow-2xl">
+                <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-3 sm:p-5 rounded-2xl border border-white/15 shadow-2xl">
                   <span
-                    className={`block font-serif text-4xl sm:text-6xl font-extrabold tabular-nums ${unit.colorClass}`}
+                    className={`block font-serif text-3xl sm:text-5xl font-extrabold tabular-nums ${unit.colorClass}`}
                     style={{ textShadow: unit.glow }}
                   >
                     {String(unit.value).padStart(2, '0')}
                   </span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-300 uppercase tracking-widest mt-1.5 block">
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-300 uppercase tracking-widest mt-1 block">
                     {unit.label}
                   </span>
                 </div>
@@ -4624,12 +4624,12 @@ function MainApp() {
             </div>
           )}
           {tvState.description && (
-            <p className="text-slate-200 text-base sm:text-xl max-w-2xl mx-auto leading-relaxed">
+            <p className="text-slate-200 text-sm sm:text-lg max-w-xl mx-auto leading-relaxed">
               {tvState.description}
             </p>
           )}
           {tvState.quote && (
-            <blockquote className="italic text-amber-200/85 text-sm sm:text-lg font-serif max-w-xl mx-auto">
+            <blockquote className="italic text-amber-200/85 text-xs sm:text-base font-serif max-w-lg mx-auto">
               “{tvState.quote}”
             </blockquote>
           )}
@@ -4876,12 +4876,12 @@ function MainApp() {
       {/* Nav Header */}
       <nav
         ref={navBarRef}
-        className={`fixed top-0 inset-x-0 z-40 backdrop-blur-xl px-4 lg:px-8 py-3.5 transition-colors ${
+        className={`fixed top-0 inset-x-0 z-40 backdrop-blur-xl px-2.5 sm:px-4 lg:px-8 py-2 sm:py-3.5 transition-colors ${
         isDarkMode ? 'bg-slate-950/90 text-slate-100' : 'bg-slate-100/95 text-slate-900'
       }`}
       >
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
             <div
               style={{
                 backgroundImage: 'linear-gradient(135deg, #38bdf8, #f43f5e, #10b981, #facc15)',
@@ -4889,41 +4889,41 @@ function MainApp() {
                 animation: 'fpFourColorGradientFlow 5s ease-in-out infinite',
                 boxShadow: '0 0 18px rgba(56, 189, 248, 0.45), 0 0 22px rgba(244, 63, 94, 0.35), 0 0 18px rgba(16, 185, 129, 0.35)'
               }}
-              className="w-10 h-10 rounded-2xl flex items-center justify-center text-white"
+              className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center text-white shrink-0"
             >
-              <IconSparkles className="w-5 h-5 animate-pulse text-white" />
+              <IconSparkles className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse text-white" />
             </div>
             <div>
-              <h1 className="font-serif font-bold text-lg md:text-xl tracking-tight fp-four-color-clock">
+              <h1 className="font-serif font-bold text-sm sm:text-lg md:text-xl tracking-tight leading-tight fp-four-color-clock">
                 Festive Pulse
               </h1>
-              <p className="text-[11px] font-semibold fp-four-color-clock">Holiday Countdown Dashboard</p>
+              <p className="text-[9px] sm:text-[11px] font-semibold leading-tight fp-four-color-clock">Holiday Countdown Dashboard</p>
             </div>
             <div
               aria-label="Current local time"
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold tabular-nums ${
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-xl border text-[10px] sm:text-xs font-mono font-semibold tabular-nums ${
                 isDarkMode
                   ? 'bg-slate-900/80 border-slate-800'
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconClock date={now} className="w-3.5 h-3.5 shrink-0" />
+              <IconClock date={now} className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveTime}</span>
             </div>
             <div
               aria-label="Today's date"
-              className={`hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-xl border text-xs font-mono font-semibold ${
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-xl border text-[10px] sm:text-xs font-mono font-semibold ${
                 isDarkMode
                   ? 'bg-slate-900/80 border-slate-800'
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              <IconCalendar className="w-3.5 h-3.5 shrink-0" />
+              <IconCalendar className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-1 sm:space-x-3">
             <div className="relative" ref={navChimeMenuRef}>
               <button
                 aria-expanded={openChimeMenuLocation === 'nav'}
@@ -4933,19 +4933,19 @@ function MainApp() {
                   if (next) setIsSettingsOpen(false);
                   setOpenChimeMenuLocation(next);
                 }}
-                className={`p-2.5 rounded-xl transition flex items-center space-x-2 text-xs font-semibold border ${
+                className={`p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl transition flex items-center space-x-1.5 sm:space-x-2 text-xs font-semibold border ${
                   activeTrack !== 'off'
                     ? 'bg-amber-500/10 text-amber-500 border-amber-500/30'
                     : isDarkMode ? 'bg-slate-800/80 border-slate-700 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-600'
                 }`}
               >
                 {activeTrack !== 'off' ? (
-                  <IconVolume className={`w-4 h-4 text-amber-500 ${isAudioActuallyPlaying ? 'animate-bounce' : ''}`} />
+                  <IconVolume className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500 ${isAudioActuallyPlaying ? 'animate-bounce' : ''}`} />
                 ) : (
-                  <IconVolumeOff className="w-4 h-4" />
+                  <IconVolumeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 )}
                 <span className="hidden sm:inline">Chimes</span>
-                <IconChevronDown className={`w-3.5 h-3.5 transition-transform ${openChimeMenuLocation === 'nav' ? 'rotate-180' : ''}`} />
+                <IconChevronDown className={`hidden sm:inline w-3.5 h-3.5 transition-transform ${openChimeMenuLocation === 'nav' ? 'rotate-180' : ''}`} />
               </button>
 
               {openChimeMenuLocation === 'nav' && (
@@ -4953,6 +4953,7 @@ function MainApp() {
                   activeTrack={activeTrack}
                   isDarkMode={isDarkMode}
                   onSelectTrack={handleSelectTrack}
+                  navHeight={navHeight}
                 />
               )}
             </div>
@@ -4970,7 +4971,7 @@ function MainApp() {
                     return next;
                   });
                 }}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center space-x-2 transition shadow-sm ${
+                className={`p-1.5 sm:px-3.5 sm:py-2.5 rounded-lg sm:rounded-xl border text-xs font-semibold flex items-center space-x-1.5 sm:space-x-2 transition shadow-sm ${
                   isSettingsOpen
                     ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
                     : isDarkMode
@@ -4978,16 +4979,20 @@ function MainApp() {
                     : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
                 }`}
               >
-                <IconSettings className={`w-4 h-4 text-amber-400 transition-transform duration-300 ${isSettingsOpen ? 'rotate-90' : ''}`} />
-                <span>Settings</span>
-                <IconChevronDown className={`w-3.5 h-3.5 transition-transform ${isSettingsOpen ? 'rotate-180' : ''}`} />
+                <IconSettings className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 transition-transform duration-300 ${isSettingsOpen ? 'rotate-90' : ''}`} />
+                <span className="hidden sm:inline">Settings</span>
+                <IconChevronDown className={`hidden sm:inline w-3.5 h-3.5 transition-transform ${isSettingsOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {isSettingsOpen && (
                 <div
                   role="dialog"
                   aria-label="Dashboard settings"
-                  className={`fixed inset-x-3 top-20 sm:inset-auto sm:absolute sm:right-0 sm:top-auto sm:mt-2 w-auto sm:w-96 rounded-2xl shadow-2xl border backdrop-blur-xl z-[9999] overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+                  style={{
+                    top: `${Math.max(64, navHeight + 8)}px`,
+                    maxHeight: `calc(100dvh - ${Math.max(72, navHeight + 16)}px)`
+                  }}
+                  className={`fixed inset-x-3 sm:inset-auto sm:fixed sm:right-4 lg:right-8 w-auto sm:w-96 rounded-2xl shadow-2xl border backdrop-blur-xl z-[9999] overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
                     isDarkMode
                       ? 'bg-slate-900/95 border-slate-700 text-slate-100'
                       : 'bg-white/95 border-slate-200 text-slate-800'
@@ -4995,7 +5000,10 @@ function MainApp() {
                 >
                   <div
                     ref={settingsScrollRef}
-                    className="fp-dashboard-scroll max-h-[82vh] overflow-y-auto p-4 pr-5 space-y-4"
+                    style={{
+                      maxHeight: `calc(100dvh - ${Math.max(72, navHeight + 16)}px)`
+                    }}
+                    className="fp-dashboard-scroll overflow-y-auto p-4 pr-5 space-y-4"
                   >
                   {/* Appearance & Clock Format */}
                   <div className="space-y-2">
@@ -5603,6 +5611,7 @@ function MainApp() {
                   isDarkMode={true}
                   onSelectTrack={handleSelectTrack}
                   isFullscreen={true}
+                  navHeight={navHeight}
                 />
               )}
             </div>
