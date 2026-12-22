@@ -2833,7 +2833,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
       <div className="relative z-10">
         {isToday ? (
-          <div className="py-4 text-center rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-emerald-500/20">
+          <div className="py-4 text-center rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-emerald-500/20 animate-pulse">
             <span className="font-serif font-bold text-lg text-amber-400 block">
               Happy {item.title}! 🎉
             </span>
@@ -2916,6 +2916,13 @@ function MainApp() {
       return false;
     }
   });
+  const [isCastCleanMode, setIsCastCleanMode] = useState(() => {
+    try {
+      return localStorage.getItem('festive_pulse_cast_clean_mode') === 'true';
+    } catch (e) {
+      return false;
+    }
+  });
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
   const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -2954,11 +2961,11 @@ function MainApp() {
     try {
       localStorage.setItem('festive_pulse_target_time_mode', targetTimeMode);
       localStorage.setItem('festive_pulse_24h_time', String(is24HourTime));
+      localStorage.setItem('festive_pulse_cast_clean_mode', String(isCastCleanMode));
       localStorage.setItem('festive_pulse_dark_mode', String(isDarkMode));
       localStorage.setItem('festive_pulse_fx_mode', fxMode);
     } catch (e) {}
-  }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
-
+  }, [targetTimeMode, is24HourTime, isCastCleanMode, isDarkMode, fxMode]);
   const confettiEndTimeRef = useRef(0);
   const confettiFadeOutStartRef = useRef(0);
   const confettiDurationMsRef = useRef(20000);
@@ -4666,6 +4673,42 @@ function MainApp() {
                         </span>
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isCastCleanMode}
+                      onClick={() => {
+                        const next = !isCastCleanMode;
+                        setIsCastCleanMode(next);
+                        triggerToast(next ? 'Cast / TV Mode On (Fullscreen UI hidden)' : 'Cast / TV Mode Off');
+                      }}
+                      className={`w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition ${
+                        isCastCleanMode
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
+                          : isDarkMode
+                          ? 'bg-slate-800/80 border-slate-700 text-slate-100 hover:border-amber-500/40'
+                          : 'bg-slate-100 border-slate-200 text-slate-800 hover:border-amber-500/40'
+                      }`}
+                    >
+                      <div className="text-left min-w-0 pr-2">
+                        <div className="truncate">Cast / TV Presentation Mode</div>
+                        <div className="text-[10px] font-normal text-slate-400 truncate">
+                          Hide all UI in Fullscreen (Esc to exit)
+                        </div>
+                      </div>
+                      <span
+                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                          isCastCleanMode ? 'bg-amber-500' : isDarkMode ? 'bg-slate-700' : 'bg-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                            isCastCleanMode ? 'translate-x-3.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
                   </div>
 
                   {/* Finish Countdown Target */}
@@ -5125,6 +5168,7 @@ function MainApp() {
           </div>
 
           {/* Keep fullscreen controls above the particle canvas so buttons and popovers remain clickable */}
+          {!isCastCleanMode ? (
           <div className="fs-toolbar w-full flex items-center justify-end space-x-1.5 sm:space-x-3 z-[160] shrink-0">
             <div
               aria-label="Current local time"
@@ -5203,6 +5247,16 @@ function MainApp() {
               <IconX className="w-4 h-4 sm:w-6 sm:h-6" />
             </button>
           </div>
+          ) : (
+            <button
+              type="button"
+              aria-label="Exit Cast / TV Fullscreen"
+              onClick={handleCloseFullscreen}
+              className="fixed top-4 right-4 z-[160] p-3 rounded-full opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity bg-black/50 backdrop-blur-md border border-white/20 text-white"
+            >
+              <IconX className="w-5 h-5" />
+            </button>
+          )}
 
           <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
             <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
@@ -5215,13 +5269,15 @@ function MainApp() {
             </h2>
 
             {fullscreenTime.isToday ? (
-              <div className="animate-fs-stage-3 fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
-                  CELEBRATING TODAY 🎉
-                </span>
-                <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
-                  Happy {fullscreenEvent.title}!
-                </p>
+              <div className="animate-fs-stage-3">
+                <div className="fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
+                    CELEBRATING TODAY 🎉
+                  </span>
+                  <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
+                    Happy {fullscreenEvent.title}!
+                  </p>
+                </div>
               </div>
             ) : (
               <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
@@ -5270,7 +5326,7 @@ function MainApp() {
               </div>
             </div>
           </div>
-
+          {!isCastCleanMode && (
           <div className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 flex flex-wrap items-center justify-center gap-1.5">
             <div
               aria-label="Current local time"
@@ -5287,6 +5343,7 @@ function MainApp() {
               <span className="fp-four-color-clock">{formattedLiveDate}</span>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -5299,7 +5356,7 @@ function MainApp() {
           scrollContainerRef={dashboardScrollRef}
         />
       )}
-      {fullscreenEvent && !isExitingFullscreen && (
+      {fullscreenEvent && !isExitingFullscreen && !isCastCleanMode && (
         <MobileScrollWheel
           key="fullscreen"
           isDarkMode={true}
