@@ -2833,7 +2833,7 @@ const HolidayCard = React.memo(({ item, days, hours, minutes, seconds, isToday, 
 
       <div className="relative z-10">
         {isToday ? (
-          <div className="py-4 text-center rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-emerald-500/20 animate-pulse">
+          <div className="py-4 text-center rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-emerald-500/20">
             <span className="font-serif font-bold text-lg text-amber-400 block">
               Happy {item.title}! 🎉
             </span>
@@ -2916,21 +2916,6 @@ function MainApp() {
       return false;
     }
   });
-  const [isCastCleanMode, setIsCastCleanMode] = useState(() => {
-    try {
-      return localStorage.getItem('festive_pulse_cast_clean_mode') === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
-  const [isCastViewOpen, setIsCastViewOpen] = useState(false);
-  const castCanvasRef = useRef(null);
-  const presentationRequestRef = useRef(null);
-  const activePresentationConnRef = useRef(null);
-  const remotePlaybackTargetRef = useRef(null);
-  const sendPresentationMessageRef = useRef(null);
-  const fullscreenEventRef = useRef(null);
-  const heroEventRef = useRef(null);
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
   const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -2969,11 +2954,11 @@ function MainApp() {
     try {
       localStorage.setItem('festive_pulse_target_time_mode', targetTimeMode);
       localStorage.setItem('festive_pulse_24h_time', String(is24HourTime));
-      localStorage.setItem('festive_pulse_cast_clean_mode', String(isCastCleanMode));
       localStorage.setItem('festive_pulse_dark_mode', String(isDarkMode));
       localStorage.setItem('festive_pulse_fx_mode', fxMode);
     } catch (e) {}
-  }, [targetTimeMode, is24HourTime, isCastCleanMode, isDarkMode, fxMode]);
+  }, [targetTimeMode, is24HourTime, isDarkMode, fxMode]);
+
   const confettiEndTimeRef = useRef(0);
   const confettiFadeOutStartRef = useRef(0);
   const confettiDurationMsRef = useRef(20000);
@@ -3031,19 +3016,6 @@ function MainApp() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
-  const sendPresentationMessage = useCallback((payload) => {
-    try {
-      const conn = activePresentationConnRef.current;
-      if (conn && conn.state === 'connected' && typeof conn.send === 'function') {
-        conn.send(JSON.stringify(payload));
-        return true;
-      }
-    } catch (e) {}
-    return false;
-  }, []);
-
-  sendPresentationMessageRef.current = sendPresentationMessage;
-
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 
   const sortedCatalog = useMemo(() => {
@@ -3096,8 +3068,6 @@ function MainApp() {
 
     return categoryEvents[0] || HOLIDAY_CATALOG[0];
   }, [sortedCatalog, activeCategory, sortOrder, now]);
-
-  heroEventRef.current = heroEvent;
 
   const activeSpotlightTrack = heroEvent?.defaultTrack || spotlightDefaultTrack;
 
@@ -3170,127 +3140,6 @@ function MainApp() {
     return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
   }, [fullscreenEventId]);
 
-  fullscreenEventRef.current = fullscreenEvent;
-
-  const startTvCast = useCallback(async () => {
-    let hardwareCastStarted = false;
-
-    try {
-      if (
-        typeof navigator !== 'undefined' &&
-        'presentation' in navigator &&
-        typeof window !== 'undefined' &&
-        'PresentationRequest' in window
-      ) {
-        const receiverUrl =
-          typeof window.location !== 'undefined'
-            ? new URL('./receiver.html?mode=tv', window.location.href).href
-            : '';
-        if (receiverUrl && /^https?:/i.test(receiverUrl)) {
-          if (!presentationRequestRef.current) {
-            presentationRequestRef.current = new window.PresentationRequest([receiverUrl]);
-            try {
-              if (navigator.presentation && 'defaultRequest' in navigator.presentation) {
-                navigator.presentation.defaultRequest = presentationRequestRef.current;
-              }
-            } catch (e) {}
-          }
-          const connection = await presentationRequestRef.current.start();
-          if (connection) {
-            activePresentationConnRef.current = connection;
-            hardwareCastStarted = true;
-
-            const pushInitialState = () => {
-              const ev = fullscreenEventRef.current || heroEventRef.current;
-              if (!ev) return;
-              const targetDate = getNextTargetDate(ev, new Date(getSyncedNowMs()), targetTimeModeRef.current);
-              sendPresentationMessage({
-                type: 'SYNC_STATE',
-                state: {
-                  title: ev.title,
-                  targetTimestamp: targetDate.getTime(),
-                  description: ev.description || '',
-                  quote: ev.quote || '',
-                  celebrateText: '',
-                  particleMode: effectiveFxModeRef.current,
-                  chimeEnabled: activeTrack !== 'off'
-                }
-              });
-            };
-
-            connection.addEventListener('connect', pushInitialState);
-            connection.addEventListener('close', () => {
-              if (activePresentationConnRef.current === connection) {
-                activePresentationConnRef.current = null;
-              }
-            });
-            connection.addEventListener('terminate', () => {
-              if (activePresentationConnRef.current === connection) {
-                activePresentationConnRef.current = null;
-              }
-            });
-
-            if (connection.state === 'connected') {
-              pushInitialState();
-            }
-          }
-        }
-      }
-    } catch (e) {
-      hardwareCastStarted = false;
-    }
-
-    if (!hardwareCastStarted) {
-      try {
-        const mediaEl =
-          typeof document !== 'undefined'
-            ? document.querySelector('video, audio[src], audio')
-            : null;
-        if (mediaEl && mediaEl.remote && typeof mediaEl.remote.prompt === 'function') {
-          remotePlaybackTargetRef.current = mediaEl.remote;
-          await mediaEl.remote.prompt();
-          hardwareCastStarted = true;
-        }
-      } catch (e) {
-        hardwareCastStarted = false;
-      }
-    }
-
-    setIsCastViewOpen(true);
-    if (hardwareCastStarted) {
-      triggerToast('Cast request sent to TV — synced view & chimes ready');
-    } else {
-      triggerToast('No TV receiver detected — opened synced Cast TV View');
-    }
-  }, [sendPresentationMessage, activeTrack, triggerToast]);
-
-  const stopTvCast = useCallback(() => {
-    try {
-      const conn = activePresentationConnRef.current;
-      if (conn) {
-        if (typeof conn.terminate === 'function') {
-          conn.terminate();
-        } else if (typeof conn.close === 'function') {
-          conn.close();
-        }
-      }
-    } catch (e) {}
-    activePresentationConnRef.current = null;
-    remotePlaybackTargetRef.current = null;
-    setIsCastViewOpen(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      try {
-        if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
-          activePresentationConnRef.current.terminate();
-        }
-      } catch (e) {}
-      activePresentationConnRef.current = null;
-    };
-  }, []);
-
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
     const perfNowMs = performance.now();
@@ -3338,13 +3187,8 @@ function MainApp() {
       confettiEndTimeRef.current = perfNowMs + 20000;
     }
     setIsConfettiActive(true);
-    sendPresentationMessageRef.current?.({
-      type: 'CONFETTI_BURST',
-      count: 180,
-      playChime: activeTrack !== 'off'
-    });
     if (customToastMsg) triggerToast(customToastMsg);
-  }, [fullscreenEvent, heroEvent, activeTrack, triggerToast]);
+  }, [fullscreenEvent, heroEvent, triggerToast]);
 
   const handleActivateKillSwitch = useCallback(() => {
     setFullscreenEventId(null);
@@ -3382,24 +3226,6 @@ function MainApp() {
     return activeHoliday?.defaultFx || 'snow';
   }, [fxMode, fullscreenEvent, heroEvent]);
   effectiveFxModeRef.current = effectiveFxMode;
-
-  useEffect(() => {
-    const ev = fullscreenEvent || heroEvent;
-    if (!ev) return;
-    const targetDate = getNextTargetDate(ev, new Date(getSyncedNowMs()), targetTimeMode);
-    sendPresentationMessage({
-      type: 'SYNC_STATE',
-      state: {
-        title: ev.title,
-        targetTimestamp: targetDate.getTime(),
-        description: ev.description || '',
-        quote: ev.quote || '',
-        celebrateText: '',
-        particleMode: effectiveFxMode,
-        chimeEnabled: activeTrack !== 'off'
-      }
-    });
-  }, [fullscreenEvent, heroEvent, targetTimeMode, effectiveFxMode, activeTrack, sendPresentationMessage]);
 
   useEffect(() => {
     const endHour = 24;
@@ -3482,32 +3308,68 @@ function MainApp() {
       clearFullscreenTrackRestore();
     };
   }, [clearFullscreenTrackRestore]);
-
   useEffect(() => {
-    let isCancelled = false;
-    let timeoutId = null;
-    let heartbeatId = null;
+    const handleClickOutside = (e) => {
+      const inSettings = settingsMenuRef.current && settingsMenuRef.current.contains(e.target);
+      const inNavChime = navChimeMenuRef.current && navChimeMenuRef.current.contains(e.target);
+      const inFs = fsChimeMenuRef.current && fsChimeMenuRef.current.contains(e.target);
+      if (!inSettings) setIsSettingsOpen(false);
+      if (!inNavChime && !inFs) setOpenChimeMenuLocation(null);
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (e.key === 'Escape') {
+        if (openChimeMenuLocation) {
+          setOpenChimeMenuLocation(null);
+        } else if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else if (fullscreenEventId) {
+          handleCloseFullscreen();
+        }
+      } else if (e.key.toLowerCase() === 'm') {
+        togglePlayPause();
+      } else if (e.key.toLowerCase() === 'c') {
+        toggleConfettiWaterfall('Celebration Confetti!');
+      }
+    };
+
+    document.addEventListener('pointerdown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [togglePlayPause, toggleConfettiWaterfall, openChimeMenuLocation, isSettingsOpen, fullscreenEventId, handleCloseFullscreen]);
+
+  // Exact wall-clock second-boundary aligned tick loop (synced with time servers, local clock fallback offline)
+  useEffect(() => {
+    let timeoutId;
+    let heartbeatId;
     let reconnectTimers = [];
+    let isCancelled = false;
     let lastEmittedSec = Math.floor(getSyncedNowMs() / 1000);
 
     const emitCurrentSecond = (force = false) => {
-      if (isCancelled) return;
-      const syncedNowMs = getSyncedNowMs();
-      const currentSec = Math.floor(syncedNowMs / 1000);
+      const syncedMs = getSyncedNowMs();
+      const currentSec = Math.floor(syncedMs / 1000);
+      const snappedSecondMs = currentSec * 1000;
       if (force || currentSec !== lastEmittedSec) {
         lastEmittedSec = currentSec;
-        setNow(new Date(currentSec * 1000));
+        setNow((prev) => (prev.getTime() === snappedSecondMs ? prev : new Date(snappedSecondMs)));
       }
     };
 
     const scheduleNextTick = () => {
-      if (isCancelled) return;
       clearTimeout(timeoutId);
-      const syncedNowMs = getSyncedNowMs();
-      const msUntilNextSecond = Math.max(20, 1000 - (syncedNowMs % 1000));
+      if (isCancelled) return;
+      const syncedMs = getSyncedNowMs();
+      const nextSecondMs = (Math.floor(syncedMs / 1000) + 1) * 1000;
+      const msUntilNextSecond = Math.max(1, nextSecondMs - syncedMs);
       timeoutId = setTimeout(() => {
         if (isCancelled) return;
-        emitCurrentSecond(true);
+        emitCurrentSecond(false);
         scheduleNextTick();
       }, msUntilNextSecond);
     };
@@ -4002,13 +3864,6 @@ function MainApp() {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const mirrorCanvas = castCanvasRef.current;
-      const mirrorCtx = mirrorCanvas ? mirrorCanvas.getContext('2d') : null;
-      if (mirrorCanvas && (mirrorCanvas.width !== canvas.width || mirrorCanvas.height !== canvas.height)) {
-        mirrorCanvas.width = canvas.width;
-        mirrorCanvas.height = canvas.height;
-      }
-
       const currentFrameMs = nowPerfMs;
       if (confettiEndTimeRef.current > 0 && currentFrameMs < confettiEndTimeRef.current) {
         const remainingMs = Math.max(0, confettiEndTimeRef.current - currentFrameMs);
@@ -4336,11 +4191,6 @@ function MainApp() {
         ctx.globalAlpha = easeAlpha;
         ctx.fill();
         ctx.globalAlpha = 1.0;
-      }
-
-      if (mirrorCtx && mirrorCanvas) {
-        mirrorCtx.clearRect(0, 0, mirrorCanvas.width, mirrorCanvas.height);
-        mirrorCtx.drawImage(canvas, 0, 0);
       }
 
       animationFrameId = requestAnimationFrame(render);
@@ -4816,57 +4666,6 @@ function MainApp() {
                         </span>
                       </button>
                     </div>
-
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={isCastCleanMode}
-                      onClick={() => {
-                        const next = !isCastCleanMode;
-                        setIsCastCleanMode(next);
-                        if (!next) setIsCastViewOpen(false);
-                        triggerToast(next ? 'Cast / TV Mode On' : 'Cast / TV Mode Off');
-                      }}
-                      className={`w-full p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition ${
-                        isCastCleanMode
-                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-400'
-                          : isDarkMode
-                          ? 'bg-slate-800/80 border-slate-700 text-slate-100 hover:border-amber-500/40'
-                          : 'bg-slate-100 border-slate-200 text-slate-800 hover:border-amber-500/40'
-                      }`}
-                    >
-                      <div className="text-left min-w-0 pr-2">
-                        <div className="truncate">Cast / TV Presentation Mode</div>
-                        <div className="text-[10px] font-normal text-slate-400 truncate">
-                          Clean in-app TV view with synced confetti, effects &amp; chimes
-                        </div>
-                      </div>
-                      <span
-                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                          isCastCleanMode ? 'bg-amber-500' : isDarkMode ? 'bg-slate-700' : 'bg-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
-                            isCastCleanMode ? 'translate-x-3.5' : 'translate-x-0.5'
-                          }`}
-                        />
-                      </span>
-                    </button>
-
-                    {isCastCleanMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSettingsOpen(false);
-                          startTvCast();
-                        }}
-                        className="w-full p-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow transition flex items-center justify-center space-x-2"
-                      >
-                        <IconMaximize className="w-3.5 h-3.5" />
-                        <span>Open Separate Cast View</span>
-                      </button>
-                    )}
                   </div>
 
                   {/* Finish Countdown Target */}
@@ -5366,14 +5165,6 @@ function MainApp() {
               <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
             </button>
 
-            <button
-              onClick={startTvCast}
-              className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-[11px] sm:text-xs font-semibold flex items-center space-x-1 sm:space-x-1.5 transition shadow-lg"
-            >
-              <IconMaximize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300" />
-              <span>Cast TV</span>
-            </button>
-
             <div className="relative" ref={fsChimeMenuRef}>
               <button
                 aria-expanded={openChimeMenuLocation === 'fullscreen'}
@@ -5424,15 +5215,13 @@ function MainApp() {
             </h2>
 
             {fullscreenTime.isToday ? (
-              <div className="animate-fs-stage-3">
-                <div className="fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
-                  <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
-                    CELEBRATING TODAY 🎉
-                  </span>
-                  <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
-                    Happy {fullscreenEvent.title}!
-                  </p>
-                </div>
+              <div className="animate-fs-stage-3 fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
+                  CELEBRATING TODAY 🎉
+                </span>
+                <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
+                  Happy {fullscreenEvent.title}!
+                </p>
               </div>
             ) : (
               <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
@@ -5481,6 +5270,7 @@ function MainApp() {
               </div>
             </div>
           </div>
+
           <div className="fs-bottom-time-mobile sm:hidden shrink-0 z-[110] mb-1 flex flex-wrap items-center justify-center gap-1.5">
             <div
               aria-label="Current local time"
@@ -5501,74 +5291,6 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
-
-      {isCastViewOpen && (fullscreenEvent || heroEvent) && (() => {
-        const castEv = fullscreenEvent || heroEvent;
-        const castCd = countdownMap[castEv.id] || computeCountdown(castEv, now, targetTimeMode);
-        return (
-          <div
-            className={`fixed inset-0 z-[220] flex flex-col items-center justify-center p-6 sm:p-12 bg-gradient-to-br ${
-              castEv.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'
-            } text-white select-none overflow-hidden`}
-          >
-            <canvas ref={castCanvasRef} className="fixed inset-0 pointer-events-none z-[225]" />
-            <button
-              aria-label="Exit Cast TV View"
-              onClick={stopTvCast}
-              className="fixed top-4 right-4 z-[230] w-12 h-12 rounded-full bg-transparent opacity-0 hover:opacity-100 hover:bg-white/15 focus:opacity-100 active:opacity-100 transition-opacity flex items-center justify-center"
-            >
-              <IconX className="w-6 h-6 text-white" />
-            </button>
-
-            <div className="relative z-[226] max-w-5xl w-full text-center space-y-6 sm:space-y-8">
-              <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-xs sm:text-sm font-bold uppercase tracking-widest border border-white/20">
-                <IconMapper name={castEv.icon} className="w-4 h-4" />
-                <span>{castEv.category} Celebration</span>
-              </div>
-
-              <h2 className="text-4xl sm:text-6xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
-                {castEv.title}
-              </h2>
-
-              {castCd.isToday ? (
-                <div className="py-8 px-6 rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
-                  <span className="text-sm font-bold uppercase tracking-widest text-amber-300 block mb-2">
-                    CELEBRATING TODAY 🎉
-                  </span>
-                  <p className="font-serif text-3xl sm:text-6xl font-extrabold text-white">
-                    Happy {castEv.title}!
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-4 gap-3 sm:gap-6 max-w-4xl mx-auto">
-                  {[
-                    { label: 'Days', value: castCd.days, colorClass: 'text-sky-300', glow: '0 0 28px rgba(125, 211, 252, 0.95), 0 0 52px rgba(56, 189, 248, 0.55)' },
-                    { label: 'Hours', value: castCd.hours, colorClass: 'text-emerald-300', glow: '0 0 28px rgba(110, 231, 183, 0.95), 0 0 52px rgba(16, 185, 129, 0.55)' },
-                    { label: 'Minutes', value: castCd.minutes, colorClass: 'text-rose-300', glow: '0 0 28px rgba(253, 164, 175, 0.95), 0 0 52px rgba(244, 63, 94, 0.55)' },
-                    { label: 'Seconds', value: castCd.seconds, colorClass: 'text-amber-400', glow: '0 0 30px rgba(251, 191, 36, 1), 0 0 56px rgba(245, 158, 11, 0.6)' }
-                  ].map((unit, idx) => (
-                    <div key={idx} className="bg-slate-950/60 backdrop-blur-xl py-4 px-2 sm:p-8 rounded-3xl border border-white/15 shadow-2xl">
-                      <span className={`block font-serif text-3xl sm:text-6xl md:text-7xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
-                        {String(unit.value).padStart(2, '0')}
-                      </span>
-                      <span className="text-[10px] sm:text-sm font-bold text-slate-300 uppercase tracking-widest mt-2 block">
-                        {unit.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {castEv.quote && (
-                <blockquote className="italic text-amber-200/85 text-sm sm:text-xl font-serif max-w-2xl mx-auto">
-                  “{castEv.quote}”
-                </blockquote>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-
       {!fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="dashboard"
