@@ -2928,6 +2928,9 @@ function MainApp() {
   const presentationRequestRef = useRef(null);
   const activePresentationConnRef = useRef(null);
   const remotePlaybackTargetRef = useRef(null);
+  const sendPresentationMessageRef = useRef(null);
+  const fullscreenEventRef = useRef(null);
+  const heroEventRef = useRef(null);
   const [fullscreenEventId, setFullscreenEventId] = useState(null);
   const [isExitingFullscreen, setIsExitingFullscreen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -3028,77 +3031,18 @@ function MainApp() {
     toastTimeoutRef.current = setTimeout(() => setToastMessage(''), 3000);
   }, []);
 
-  const startTvCast = useCallback(async () => {
-    let hardwareCastStarted = false;
-
+  const sendPresentationMessage = useCallback((payload) => {
     try {
-      if (
-        typeof navigator !== 'undefined' &&
-        'presentation' in navigator &&
-        typeof window !== 'undefined' &&
-        'PresentationRequest' in window
-      ) {
-        const castUrl = typeof window.location !== 'undefined' ? window.location.href : '';
-        if (castUrl && /^https?:/i.test(castUrl)) {
-          if (!presentationRequestRef.current) {
-            presentationRequestRef.current = new window.PresentationRequest([castUrl]);
-          }
-          const connection = await presentationRequestRef.current.start();
-          if (connection) {
-            activePresentationConnRef.current = connection;
-            hardwareCastStarted = true;
-          }
-        }
-      }
-    } catch (e) {
-      hardwareCastStarted = false;
-    }
-
-    if (!hardwareCastStarted) {
-      try {
-        const mediaEl =
-          typeof document !== 'undefined'
-            ? document.querySelector('video, audio[src], audio')
-            : null;
-        if (mediaEl && mediaEl.remote && typeof mediaEl.remote.prompt === 'function') {
-          remotePlaybackTargetRef.current = mediaEl.remote;
-          await mediaEl.remote.prompt();
-          hardwareCastStarted = true;
-        }
-      } catch (e) {
-        hardwareCastStarted = false;
-      }
-    }
-
-    setIsCastViewOpen(true);
-    if (hardwareCastStarted) {
-      triggerToast('Cast request sent to TV — synced view & chimes ready');
-    } else {
-      triggerToast('No TV receiver detected — opened synced Cast TV View');
-    }
-  }, [triggerToast]);
-
-  const stopTvCast = useCallback(() => {
-    try {
-      if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
-        activePresentationConnRef.current.terminate();
+      const conn = activePresentationConnRef.current;
+      if (conn && conn.state === 'connected' && typeof conn.send === 'function') {
+        conn.send(JSON.stringify(payload));
+        return true;
       }
     } catch (e) {}
-    activePresentationConnRef.current = null;
-    remotePlaybackTargetRef.current = null;
-    setIsCastViewOpen(false);
+    return false;
   }, []);
 
-  useEffect(() => {
-    return () => {
-      try {
-        if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
-          activePresentationConnRef.current.terminate();
-        }
-      } catch (e) {}
-      activePresentationConnRef.current = null;
-    };
-  }, []);
+  sendPresentationMessageRef.current = sendPresentationMessage;
 
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
 
@@ -3152,6 +3096,8 @@ function MainApp() {
 
     return categoryEvents[0] || HOLIDAY_CATALOG[0];
   }, [sortedCatalog, activeCategory, sortOrder, now]);
+
+  heroEventRef.current = heroEvent;
 
   const activeSpotlightTrack = heroEvent?.defaultTrack || spotlightDefaultTrack;
 
@@ -3224,6 +3170,127 @@ function MainApp() {
     return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
   }, [fullscreenEventId]);
 
+  fullscreenEventRef.current = fullscreenEvent;
+
+  const startTvCast = useCallback(async () => {
+    let hardwareCastStarted = false;
+
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        'presentation' in navigator &&
+        typeof window !== 'undefined' &&
+        'PresentationRequest' in window
+      ) {
+        const receiverUrl =
+          typeof window.location !== 'undefined'
+            ? new URL('./receiver.html?mode=tv', window.location.href).href
+            : '';
+        if (receiverUrl && /^https?:/i.test(receiverUrl)) {
+          if (!presentationRequestRef.current) {
+            presentationRequestRef.current = new window.PresentationRequest([receiverUrl]);
+            try {
+              if (navigator.presentation && 'defaultRequest' in navigator.presentation) {
+                navigator.presentation.defaultRequest = presentationRequestRef.current;
+              }
+            } catch (e) {}
+          }
+          const connection = await presentationRequestRef.current.start();
+          if (connection) {
+            activePresentationConnRef.current = connection;
+            hardwareCastStarted = true;
+
+            const pushInitialState = () => {
+              const ev = fullscreenEventRef.current || heroEventRef.current;
+              if (!ev) return;
+              const targetDate = getNextTargetDate(ev, new Date(getSyncedNowMs()), targetTimeModeRef.current);
+              sendPresentationMessage({
+                type: 'SYNC_STATE',
+                state: {
+                  title: ev.title,
+                  targetTimestamp: targetDate.getTime(),
+                  description: ev.description || '',
+                  quote: ev.quote || '',
+                  celebrateText: '',
+                  particleMode: effectiveFxModeRef.current,
+                  chimeEnabled: activeTrack !== 'off'
+                }
+              });
+            };
+
+            connection.addEventListener('connect', pushInitialState);
+            connection.addEventListener('close', () => {
+              if (activePresentationConnRef.current === connection) {
+                activePresentationConnRef.current = null;
+              }
+            });
+            connection.addEventListener('terminate', () => {
+              if (activePresentationConnRef.current === connection) {
+                activePresentationConnRef.current = null;
+              }
+            });
+
+            if (connection.state === 'connected') {
+              pushInitialState();
+            }
+          }
+        }
+      }
+    } catch (e) {
+      hardwareCastStarted = false;
+    }
+
+    if (!hardwareCastStarted) {
+      try {
+        const mediaEl =
+          typeof document !== 'undefined'
+            ? document.querySelector('video, audio[src], audio')
+            : null;
+        if (mediaEl && mediaEl.remote && typeof mediaEl.remote.prompt === 'function') {
+          remotePlaybackTargetRef.current = mediaEl.remote;
+          await mediaEl.remote.prompt();
+          hardwareCastStarted = true;
+        }
+      } catch (e) {
+        hardwareCastStarted = false;
+      }
+    }
+
+    setIsCastViewOpen(true);
+    if (hardwareCastStarted) {
+      triggerToast('Cast request sent to TV — synced view & chimes ready');
+    } else {
+      triggerToast('No TV receiver detected — opened synced Cast TV View');
+    }
+  }, [sendPresentationMessage, activeTrack, triggerToast]);
+
+  const stopTvCast = useCallback(() => {
+    try {
+      const conn = activePresentationConnRef.current;
+      if (conn) {
+        if (typeof conn.terminate === 'function') {
+          conn.terminate();
+        } else if (typeof conn.close === 'function') {
+          conn.close();
+        }
+      }
+    } catch (e) {}
+    activePresentationConnRef.current = null;
+    remotePlaybackTargetRef.current = null;
+    setIsCastViewOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      try {
+        if (activePresentationConnRef.current && typeof activePresentationConnRef.current.terminate === 'function') {
+          activePresentationConnRef.current.terminate();
+        }
+      } catch (e) {}
+      activePresentationConnRef.current = null;
+    };
+  }, []);
+
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
     const perfNowMs = performance.now();
@@ -3271,8 +3338,13 @@ function MainApp() {
       confettiEndTimeRef.current = perfNowMs + 20000;
     }
     setIsConfettiActive(true);
+    sendPresentationMessageRef.current?.({
+      type: 'CONFETTI_BURST',
+      count: 180,
+      playChime: activeTrack !== 'off'
+    });
     if (customToastMsg) triggerToast(customToastMsg);
-  }, [fullscreenEvent, heroEvent, triggerToast]);
+  }, [fullscreenEvent, heroEvent, activeTrack, triggerToast]);
 
   const handleActivateKillSwitch = useCallback(() => {
     setFullscreenEventId(null);
@@ -3310,6 +3382,24 @@ function MainApp() {
     return activeHoliday?.defaultFx || 'snow';
   }, [fxMode, fullscreenEvent, heroEvent]);
   effectiveFxModeRef.current = effectiveFxMode;
+
+  useEffect(() => {
+    const ev = fullscreenEvent || heroEvent;
+    if (!ev) return;
+    const targetDate = getNextTargetDate(ev, new Date(getSyncedNowMs()), targetTimeMode);
+    sendPresentationMessage({
+      type: 'SYNC_STATE',
+      state: {
+        title: ev.title,
+        targetTimestamp: targetDate.getTime(),
+        description: ev.description || '',
+        quote: ev.quote || '',
+        celebrateText: '',
+        particleMode: effectiveFxMode,
+        chimeEnabled: activeTrack !== 'off'
+      }
+    });
+  }, [fullscreenEvent, heroEvent, targetTimeMode, effectiveFxMode, activeTrack, sendPresentationMessage]);
 
   useEffect(() => {
     const endHour = 24;
