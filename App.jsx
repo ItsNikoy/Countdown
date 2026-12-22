@@ -4412,13 +4412,16 @@ function MainApp() {
           ) : (
             <div className="grid grid-cols-4 gap-4 sm:gap-6 max-w-4xl mx-auto">
               {[
-                { label: 'Days', value: tvDays, colorClass: 'text-sky-300' },
-                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300' },
-                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300' },
-                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400' }
+                { label: 'Days', value: tvDays, colorClass: 'text-sky-300', glow: '0 0 28px rgba(125, 211, 252, 0.95), 0 0 52px rgba(56, 189, 248, 0.55)' },
+                { label: 'Hours', value: tvHours, colorClass: 'text-emerald-300', glow: '0 0 28px rgba(110, 231, 183, 0.95), 0 0 52px rgba(16, 185, 129, 0.55)' },
+                { label: 'Minutes', value: tvMins, colorClass: 'text-rose-300', glow: '0 0 28px rgba(253, 164, 175, 0.95), 0 0 52px rgba(244, 63, 94, 0.55)' },
+                { label: 'Seconds', value: tvSecs, colorClass: 'text-amber-400', glow: '0 0 30px rgba(251, 191, 36, 1), 0 0 56px rgba(245, 158, 11, 0.6)' }
               ].map((unit, idx) => (
                 <div key={idx} className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white/15 shadow-2xl">
-                  <span className={`block font-serif text-5xl sm:text-7xl font-extrabold tabular-nums ${unit.colorClass}`}>
+                  <span
+                    className={`block font-serif text-5xl sm:text-7xl font-extrabold tabular-nums ${unit.colorClass}`}
+                    style={{ textShadow: unit.glow }}
+                  >
                     {String(unit.value).padStart(2, '0')}
                   </span>
                   <span className="text-xs sm:text-base font-bold text-slate-300 uppercase tracking-widest mt-2 block">
