@@ -2956,6 +2956,8 @@ function MainApp() {
     quote: '',
     celebrateText: '',
     particleMode: 'snow',
+    themeBg: 'from-slate-950 via-slate-900 to-indigo-950',
+    track: 'off',
     chimeEnabled: true,
   });
 
@@ -3264,6 +3266,8 @@ function MainApp() {
         quote: activeHoliday?.quote || '',
         celebrateText: cd?.isToday ? `HAPPY ${String(activeHoliday?.title || 'HOLIDAY').toUpperCase()}!` : '',
         particleMode: effectiveFxMode || 'snow',
+        themeBg: activeHoliday?.themeBg || 'from-slate-950 via-slate-900 to-indigo-950',
+        track: activeTrack || 'off',
         chimeEnabled: activeTrack !== 'off',
       },
     };
@@ -3347,7 +3351,16 @@ function MainApp() {
 
         if (payload.type === 'SYNC_STATE' && payload.state) {
           setTvState((prev) => ({ ...prev, ...payload.state }));
-          conn.send(JSON.stringify({ type: 'ACK', timestamp: Date.now() }));
+          if (typeof payload.state.track === 'string') {
+            selectTrack(payload.state.track, null, false, true);
+          } else if (payload.state.chimeEnabled === false) {
+            selectTrack('off', null, false, true);
+          }
+          try {
+            if (conn.state === 'connected') {
+              conn.send(JSON.stringify({ type: 'ACK', timestamp: Date.now() }));
+            }
+          } catch (e) {}
         }
 
         if (payload.type === 'CONFETTI_BURST') {
@@ -3357,6 +3370,9 @@ function MainApp() {
           confettiFadeOutStartRef.current = perfNowMs + 10500;
           confettiEndTimeRef.current = perfNowMs + 12000;
           setIsConfettiActive(true);
+          if (payload.playChime && activeTrack === 'off') {
+            selectTrack(tvState.track && tvState.track !== 'off' ? tvState.track : 'ambient', null, false, true);
+          }
         }
       });
     };
@@ -3367,7 +3383,7 @@ function MainApp() {
         attachReceiverConn(e.connection);
       });
     });
-  }, [isTvMode]);
+  }, [isTvMode, selectTrack, activeTrack, tvState.track]);
 
   useEffect(() => {
     effectiveFxModeRef.current = effectiveFxMode;
@@ -4381,7 +4397,7 @@ function MainApp() {
     const isTvToday = Boolean(tvState.celebrateText) || (targetMs > 0 && diffSecs === 0);
 
     return (
-      <div className="h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex flex-col items-center justify-center p-8 text-center relative select-none">
+      <div className={`h-screen h-dvh w-screen overflow-hidden bg-gradient-to-br ${tvState.themeBg || 'from-slate-950 via-slate-900 to-indigo-950'} text-white flex flex-col items-center justify-center p-8 text-center relative select-none transition-all duration-700`}>
         <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-10" />
         <div className="relative z-20 max-w-5xl w-full space-y-6">
           <h1 className="text-5xl sm:text-7xl md:text-8xl font-serif font-extrabold tracking-tight drop-shadow-2xl">
@@ -4837,6 +4853,16 @@ function MainApp() {
                         </span>
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={isTvCasting ? handleDisconnectTv : handlePresentToTv}
+                      className={`w-full py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
+                        isTvCasting ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700'
+                      }`}
+                    >
+                      {isTvCasting ? 'Disconnect TV (16:9 Live)' : 'Present to TV'}
+                    </button>
                   </div>
 
                   {/* Finish Countdown Target */}
@@ -4924,16 +4950,6 @@ function MainApp() {
                         <span>{isConfettiActive ? 'Stop' : 'Confetti'}</span>
                       </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={isTvCasting ? handleDisconnectTv : handlePresentToTv}
-                      className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
-                        isTvCasting ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-sky-600 hover:bg-sky-700'
-                      }`}
-                    >
-                      {isTvCasting ? 'Disconnect TV (16:9 Live)' : 'Present to TV (16:9)'}
-                    </button>
                   </div>
 
                   {/* Kill Switch */}
@@ -5385,38 +5401,38 @@ function MainApp() {
             </button>
           </div>
 
-          <div className="fs-content-wrap max-w-4xl w-full text-center space-y-2.5 sm:space-y-5 relative z-10 my-auto py-1 sm:py-2">
-            <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-sm font-bold uppercase tracking-widest border border-white/20">
+          <div className="fs-content-wrap max-w-3xl w-full text-center space-y-2 sm:space-y-4 relative z-10 my-auto py-1 sm:py-2">
+            <div className="animate-fs-stage-1 fs-badge inline-flex items-center space-x-1.5 sm:space-x-2 px-3 py-1 sm:px-3.5 sm:py-1 rounded-full bg-white/10 backdrop-blur-md text-amber-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest border border-white/20">
               <IconMapper name={fullscreenEvent.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{fullscreenEvent.category} Celebration</span>
             </div>
 
-            <h2 className="animate-fs-stage-2 fs-title text-3xl sm:text-5xl md:text-7xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
+            <h2 className="animate-fs-stage-2 fs-title text-2xl sm:text-4xl md:text-6xl font-serif font-extrabold tracking-tight drop-shadow-2xl leading-tight">
               {fullscreenEvent.title}
             </h2>
 
             {fullscreenTime.isToday ? (
-              <div className="animate-fs-stage-3 fs-tile py-4 px-4 sm:py-8 sm:px-6 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
+              <div className="animate-fs-stage-3 fs-tile py-3.5 px-4 sm:py-6 sm:px-5 rounded-2xl sm:rounded-3xl bg-white/10 backdrop-blur-xl border border-amber-400/40 shadow-2xl animate-pulse">
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-300 block mb-1 sm:mb-2">
                   CELEBRATING TODAY 🎉
                 </span>
-                <p className="fs-digit font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold text-white">
+                <p className="fs-digit font-serif text-xl sm:text-4xl md:text-5xl font-extrabold text-white">
                   Happy {fullscreenEvent.title}!
                 </p>
               </div>
             ) : (
-              <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-5 max-w-3xl mx-auto">
+              <div className="animate-fs-stage-3 fs-grid grid grid-cols-4 gap-2 sm:gap-4 max-w-2xl mx-auto">
                 {[
                   { label: 'Days', shortLabel: 'Days', value: fullscreenTime.days, colorClass: 'text-sky-300', glow: '0 0 28px rgba(125, 211, 252, 0.95), 0 0 52px rgba(56, 189, 248, 0.55)' },
                   { label: 'Hours', shortLabel: 'Hrs', value: fullscreenTime.hours, colorClass: 'text-emerald-300', glow: '0 0 28px rgba(110, 231, 183, 0.95), 0 0 52px rgba(16, 185, 129, 0.55)' },
                   { label: 'Minutes', shortLabel: 'Mins', value: fullscreenTime.minutes, colorClass: 'text-rose-300', glow: '0 0 28px rgba(253, 164, 175, 0.95), 0 0 52px rgba(244, 63, 94, 0.55)' },
                   { label: 'Seconds', shortLabel: 'Secs', value: fullscreenTime.seconds, colorClass: 'text-amber-400', glow: '0 0 30px rgba(251, 191, 36, 1), 0 0 56px rgba(245, 158, 11, 0.6)' }
                 ].map((unit, idx) => (
-                  <div key={idx} className="fs-tile bg-slate-950/60 backdrop-blur-xl py-2.5 px-2 sm:p-6 rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl">
-                    <span className={`fs-digit block font-serif text-2xl sm:text-5xl md:text-6xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
+                  <div key={idx} className="fs-tile bg-slate-950/60 backdrop-blur-xl py-2 px-1.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-white/15 shadow-2xl">
+                    <span className={`fs-digit block font-serif text-xl sm:text-4xl md:text-5xl font-extrabold ${unit.colorClass}`} style={{ textShadow: unit.glow }}>
                       {String(unit.value).padStart(2, '0')}
                     </span>
-                    <span className="fs-unit text-[10px] sm:text-sm font-bold text-slate-300 uppercase tracking-wider sm:tracking-widest mt-1 sm:mt-1.5 block">
+                    <span className="fs-unit text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-wider sm:tracking-widest mt-1 block">
                       <span className="sm:hidden">{unit.shortLabel}</span>
                       <span className="hidden sm:inline">{unit.label}</span>
                     </span>
