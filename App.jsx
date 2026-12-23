@@ -3253,70 +3253,148 @@ function MainApp() {
   const startAirplayLoop = useCallback(() => {
     const canvas = airplayCanvasRef.current;
     if (!canvas) return;
-    canvas.width = 1920;
-    canvas.height = 1080;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     const drawFrame = () => {
-      const activeHoliday = fullscreenEvent || heroEvent || HOLIDAY_CATALOG[0];
-      const cd = activeHoliday
-        ? (countdownMap[activeHoliday.id] || computeCountdown(activeHoliday, new Date(), targetTimeMode))
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, w, h);
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w * 0.65);
+      grad.addColorStop(0, 'rgba(30, 58, 138, 0.42)');
+      grad.addColorStop(1, 'rgba(7, 11, 20, 0.96)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      const currentHoliday = fullscreenEvent || heroEvent || HOLIDAY_CATALOG[0];
+      const currentNow = nowRef.current || new Date(getSyncedNowMs());
+      const cd = currentHoliday
+        ? computeCountdown(currentHoliday, currentNow, targetTimeModeRef.current)
         : null;
 
-      const grad = ctx.createLinearGradient(0, 0, 1920, 1080);
-      grad.addColorStop(0, '#020617');
-      grad.addColorStop(0.5, '#0f172a');
-      grad.addColorStop(1, '#1e1b4b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 1920, 1080);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '700 32px Inter, system-ui, sans-serif';
+      ctx.fillText('FESTIVE PULSE • LIVE COUNTDOWN', w / 2, 130);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 84px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(activeHoliday?.title || 'Holiday Countdown', 960, 320);
+      ctx.font = '800 76px Inter, system-ui, sans-serif';
+      ctx.fillText(currentHoliday ? currentHoliday.title : 'Holiday Countdown', w / 2, 240);
 
-      const pad = (n) => String(n ?? 0).padStart(2, '0');
-      const timeStr = cd?.isToday
-        ? `HAPPY ${String(activeHoliday?.title || 'HOLIDAY').toUpperCase()}!`
-        : `${pad(cd?.days)}d : ${pad(cd?.hours)}h : ${pad(cd?.minutes)}m : ${pad(cd?.seconds)}s`;
+      if (cd) {
+        if (cd.isToday) {
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '800 68px Inter, system-ui, sans-serif';
+          ctx.fillText(`Happy ${currentHoliday.title}! 🎉`, w / 2, 510);
+        } else {
+          const boxes = [
+            { label: 'DAYS', val: String(cd.days).padStart(2, '0') },
+            { label: 'HOURS', val: String(cd.hours).padStart(2, '0') },
+            { label: 'MINS', val: String(cd.minutes).padStart(2, '0') },
+            { label: 'SECS', val: String(cd.seconds).padStart(2, '0') }
+          ];
+          const boxW = 310;
+          const boxH = 290;
+          const gap = 44;
+          const totalW = boxes.length * boxW + (boxes.length - 1) * gap;
+          const startX = (w - totalW) / 2;
+          const y = 360;
 
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = '900 128px system-ui, sans-serif';
-      ctx.fillText(timeStr, 960, 560);
+          boxes.forEach((b, i) => {
+            const x = startX + i * (boxW + gap);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(x, y, boxW, boxH, 32);
+            } else {
+              ctx.rect(x, y, boxW, boxH);
+            }
+            ctx.fill();
+            ctx.stroke();
 
-      if (activeHoliday?.description) {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '400 38px system-ui, sans-serif';
-        ctx.fillText(activeHoliday.description.slice(0, 85), 960, 720);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 124px Inter, system-ui, sans-serif';
+            ctx.fillText(b.val, x + boxW / 2, y + 175);
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.font = '700 28px Inter, system-ui, sans-serif';
+            ctx.fillText(b.label, x + boxW / 2, y + 245);
+          });
+        }
       }
+
+      const liveTimeStr = currentNow.toLocaleTimeString(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: !is24HourTime
+      });
+      const liveDateStr = currentNow.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.font = '600 34px Inter, system-ui, sans-serif';
+      ctx.fillText(`${liveTimeStr} • ${liveDateStr}`, w / 2, 770);
 
       airplayAnimRef.current = requestAnimationFrame(drawFrame);
     };
 
-    cancelAnimationFrame(airplayAnimRef.current);
+    if (airplayAnimRef.current) cancelAnimationFrame(airplayAnimRef.current);
     drawFrame();
-  }, [fullscreenEvent, heroEvent, countdownMap, targetTimeMode]);
+  }, [fullscreenEvent, heroEvent, is24HourTime]);
 
   const handleAirplayToTv = useCallback(async () => {
-    const video = airplayVideoRef.current;
-    const canvas = airplayCanvasRef.current;
-    if (!video || !canvas) return;
-
-    if (!('webkitShowPlaybackTargetPicker' in video)) {
-      triggerToast('AirPlay requires Safari on iPhone, iPad, or Mac');
-      return;
-    }
-
     try {
+      triggerToast('Opening Apple AirPlay picker...');
+      let canvas = airplayCanvasRef.current;
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        airplayCanvasRef.current = canvas;
+      }
+      canvas.width = 1920;
+      canvas.height = 1080;
       startAirplayLoop();
-      if (!video.srcObject) {
+
+      let video = airplayVideoRef.current;
+      if (!video) {
+        video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        video.disableRemotePlayback = false;
+        video.setAttribute('x-webkit-airplay', 'allow');
+        video.setAttribute('airplay', 'allow');
+        video.style.position = 'fixed';
+        video.style.width = '1px';
+        video.style.height = '1px';
+        video.style.opacity = '0.01';
+        video.style.pointerEvents = 'none';
+        video.style.bottom = '0';
+        video.style.right = '0';
+        document.body.appendChild(video);
+        airplayVideoRef.current = video;
+      }
+      if (!video.srcObject && typeof canvas.captureStream === 'function') {
         video.srcObject = canvas.captureStream(30);
       }
       await video.play();
-      video.webkitShowPlaybackTargetPicker();
       setIsAirplaying(true);
-    } catch (err) {
-      triggerToast('Could not start AirPlay stream');
+      if (typeof video.webkitShowPlaybackTargetPicker === 'function') {
+        video.webkitShowPlaybackTargetPicker();
+        triggerToast('Select your Apple TV or AirPlay 2 TV in the picker.');
+      } else {
+        triggerToast('Open Control Center → Screen Mirroring on your Apple device to cast to TV.');
+      }
+    } catch (e) {
+      setIsAirplaying(false);
+      triggerToast('Open Control Center → Screen Mirroring on your iPhone/iPad/Mac to cast to TV.');
     }
   }, [startAirplayLoop, triggerToast]);
 
