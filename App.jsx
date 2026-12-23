@@ -1998,7 +1998,7 @@ function useFestiveAudioEngine(onNotify, spotlightTrack = 'ambient') {
 
   const resumeTrack = useCallback((toastMsg = null) => {
     hasUserInteractedRef.current = true;
-    manualTrackOverrideRef.current = true;
+    manualTrackOverrideRef.current = false;
     trackBeforeFullscreenRef.current = null;
     const target = lastPlayTrackRef.current || spotlightTrackRef.current || 'ambient';
     activeTrackRef.current = target;
