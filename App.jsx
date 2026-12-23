@@ -2995,6 +2995,8 @@ function MainApp() {
   nowRef.current = now;
   const targetTimeModeRef = useRef(targetTimeMode);
   targetTimeModeRef.current = targetTimeMode;
+  const is24HourTimeRef = useRef(is24HourTime);
+  is24HourTimeRef.current = is24HourTime;
   const isDarkModeRef = useRef(isDarkMode);
   isDarkModeRef.current = isDarkMode;
   const isFullscreenRef = useRef(false);
@@ -3175,6 +3177,11 @@ function MainApp() {
     return HOLIDAY_CATALOG.find(e => e.id === fullscreenEventId) || null;
   }, [fullscreenEventId]);
 
+  const fullscreenEventRef = useRef(fullscreenEvent);
+  fullscreenEventRef.current = fullscreenEvent;
+  const heroEventRef = useRef(heroEvent);
+  heroEventRef.current = heroEvent;
+
   const toggleConfettiWaterfall = useCallback((customToastMsg = null) => {
     const nowMs = getSyncedNowMs();
     const perfNowMs = performance.now();
@@ -3267,7 +3274,7 @@ function MainApp() {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      const currentHoliday = fullscreenEvent || heroEvent || HOLIDAY_CATALOG[0];
+      const currentHoliday = fullscreenEventRef.current || heroEventRef.current || HOLIDAY_CATALOG[0];
       const currentNow = nowRef.current || new Date(getSyncedNowMs());
       const cd = currentHoliday
         ? computeCountdown(currentHoliday, currentNow, targetTimeModeRef.current)
@@ -3330,7 +3337,7 @@ function MainApp() {
         hour: 'numeric',
         minute: '2-digit',
         second: '2-digit',
-        hour12: !is24HourTime
+        hour12: !is24HourTimeRef.current
       });
       const liveDateStr = currentNow.toLocaleDateString(undefined, {
         weekday: 'short',
@@ -3348,7 +3355,7 @@ function MainApp() {
 
     if (airplayAnimRef.current) cancelAnimationFrame(airplayAnimRef.current);
     drawFrame();
-  }, [fullscreenEvent, heroEvent, is24HourTime]);
+  }, []);
 
   const handleAirplayToTv = useCallback(async () => {
     try {
@@ -5135,14 +5142,6 @@ function MainApp() {
                       </button>
                     </div>
 
-                    <canvas ref={airplayCanvasRef} className="hidden" />
-                    <video
-                      ref={airplayVideoRef}
-                      playsInline
-                      muted
-                      x-webkit-airplay="allow"
-                      className="w-px h-px opacity-0 pointer-events-none fixed bottom-0 right-0"
-                    />
                     <button
                       type="button"
                       onClick={handleSmartTvConnect}
@@ -5790,6 +5789,14 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
+      <canvas ref={airplayCanvasRef} className="hidden" />
+      <video
+        ref={airplayVideoRef}
+        playsInline
+        muted
+        x-webkit-airplay="allow"
+        className="w-px h-px opacity-0 pointer-events-none fixed bottom-0 right-0"
+      />
       {!fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="dashboard"
