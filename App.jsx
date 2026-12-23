@@ -3013,13 +3013,25 @@ function MainApp() {
   const fullscreenScrollRef = useRef(null);
   const presentationRequestRef = useRef(null);
   const activePresentationConnRef = useRef(null);
-  const [isAirplaying, setIsAirplaying] = useState(false);
-  const airplayVideoRef = useRef(null);
-  const airplayCanvasRef = useRef(null);
-  const airplayAnimRef = useRef(null);
+  // AirPlay state and refs removed
   const lastTvAutoConfettiTargetRef = useRef(null);
   const lastSenderAutoConfettiTargetRef = useRef(null);
   const [isTvCasting, setIsTvCasting] = useState(false);
+  const [isExternalDisplayConnected, setIsExternalDisplayConnected] = useState(() => {
+    if (typeof window !== 'undefined' && window.screen && 'isExtended' in window.screen) {
+      return Boolean(window.screen.isExtended);
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.screen || !('isExtended' in window.screen)) return;
+    const handleScreenChange = () => {
+      setIsExternalDisplayConnected(Boolean(window.screen.isExtended));
+    };
+    window.screen.addEventListener?.('change', handleScreenChange);
+    return () => window.screen.removeEventListener?.('change', handleScreenChange);
+  }, []);
   const [navHeight, setNavHeight] = useState(84);
   const mouseRef = useRef({ x: -1000, y: -1000, radius: 120, isDown: false });
   const toastTimeoutRef = useRef(null);
@@ -3257,157 +3269,7 @@ function MainApp() {
     return map;
   }, [now, targetTimeMode]);
 
-  const startAirplayLoop = useCallback(() => {
-    const canvas = airplayCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const drawFrame = () => {
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.fillStyle = '#070b14';
-      ctx.fillRect(0, 0, w, h);
-      const grad = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w * 0.65);
-      grad.addColorStop(0, 'rgba(30, 58, 138, 0.42)');
-      grad.addColorStop(1, 'rgba(7, 11, 20, 0.96)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      const currentHoliday = fullscreenEventRef.current || heroEventRef.current || HOLIDAY_CATALOG[0];
-      const currentNow = nowRef.current || new Date(getSyncedNowMs());
-      const cd = currentHoliday
-        ? computeCountdown(currentHoliday, currentNow, targetTimeModeRef.current)
-        : null;
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.font = '700 32px Inter, system-ui, sans-serif';
-      ctx.fillText('FESTIVE PULSE • LIVE COUNTDOWN', w / 2, 130);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 76px Inter, system-ui, sans-serif';
-      ctx.fillText(currentHoliday ? currentHoliday.title : 'Holiday Countdown', w / 2, 240);
-
-      if (cd) {
-        if (cd.isToday) {
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = '800 68px Inter, system-ui, sans-serif';
-          ctx.fillText(`Happy ${currentHoliday.title}! 🎉`, w / 2, 510);
-        } else {
-          const boxes = [
-            { label: 'DAYS', val: String(cd.days).padStart(2, '0') },
-            { label: 'HOURS', val: String(cd.hours).padStart(2, '0') },
-            { label: 'MINS', val: String(cd.minutes).padStart(2, '0') },
-            { label: 'SECS', val: String(cd.seconds).padStart(2, '0') }
-          ];
-          const boxW = 310;
-          const boxH = 290;
-          const gap = 44;
-          const totalW = boxes.length * boxW + (boxes.length - 1) * gap;
-          const startX = (w - totalW) / 2;
-          const y = 360;
-
-          boxes.forEach((b, i) => {
-            const x = startX + i * (boxW + gap);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            if (typeof ctx.roundRect === 'function') {
-              ctx.roundRect(x, y, boxW, boxH, 32);
-            } else {
-              ctx.rect(x, y, boxW, boxH);
-            }
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle = '#ffffff';
-            ctx.font = '800 124px Inter, system-ui, sans-serif';
-            ctx.fillText(b.val, x + boxW / 2, y + 175);
-
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-            ctx.font = '700 28px Inter, system-ui, sans-serif';
-            ctx.fillText(b.label, x + boxW / 2, y + 245);
-          });
-        }
-      }
-
-      const liveTimeStr = currentNow.toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: !is24HourTimeRef.current
-      });
-      const liveDateStr = currentNow.toLocaleDateString(undefined, {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      });
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.font = '600 34px Inter, system-ui, sans-serif';
-      ctx.fillText(`${liveTimeStr} • ${liveDateStr}`, w / 2, 770);
-
-      airplayAnimRef.current = requestAnimationFrame(drawFrame);
-    };
-
-    if (airplayAnimRef.current) cancelAnimationFrame(airplayAnimRef.current);
-    drawFrame();
-  }, []);
-
-  const handleAirplayToTv = useCallback(async () => {
-    try {
-      triggerToast('Opening Apple AirPlay picker...');
-      let canvas = airplayCanvasRef.current;
-      if (!canvas) {
-        canvas = document.createElement('canvas');
-        airplayCanvasRef.current = canvas;
-      }
-      canvas.width = 1920;
-      canvas.height = 1080;
-      startAirplayLoop();
-
-      let video = airplayVideoRef.current;
-      if (!video) {
-        video = document.createElement('video');
-        video.muted = true;
-        video.playsInline = true;
-        video.autoplay = true;
-        video.disableRemotePlayback = false;
-        video.setAttribute('x-webkit-airplay', 'allow');
-        video.setAttribute('airplay', 'allow');
-        video.style.position = 'fixed';
-        video.style.width = '1px';
-        video.style.height = '1px';
-        video.style.opacity = '0.01';
-        video.style.pointerEvents = 'none';
-        video.style.bottom = '0';
-        video.style.right = '0';
-        document.body.appendChild(video);
-        airplayVideoRef.current = video;
-      }
-      if (!video.srcObject && typeof canvas.captureStream === 'function') {
-        video.srcObject = canvas.captureStream(30);
-      }
-      await video.play();
-      setIsAirplaying(true);
-      if (typeof video.webkitShowPlaybackTargetPicker === 'function') {
-        video.webkitShowPlaybackTargetPicker();
-        triggerToast('Select your Apple TV or AirPlay 2 TV in the picker.');
-      } else {
-        triggerToast('Open Control Center → Screen Mirroring on your Apple device to cast to TV.');
-      }
-    } catch (e) {
-      setIsAirplaying(false);
-      triggerToast('Open Control Center → Screen Mirroring on your iPhone/iPad/Mac to cast to TV.');
-    }
-  }, [startAirplayLoop, triggerToast]);
-
-  useEffect(() => {
-    return () => cancelAnimationFrame(airplayAnimRef.current);
-  }, []);
+  // AirPlay handlers removed
 
   const sendPresentationMessage = useCallback((payload) => {
     const conn = activePresentationConnRef.current;
@@ -3498,10 +3360,9 @@ function MainApp() {
   }, [buildSyncPayload, sendPresentationMessage, triggerToast]);
 
   const tvCastMode = useMemo(() => {
-    if (typeof window === 'undefined') return 'unsupported';
-    if ('PresentationRequest' in window) return 'presentation';
-    const testVideo = document.createElement('video');
-    if ('webkitShowPlaybackTargetPicker' in testVideo) return 'airplay';
+    if (typeof window !== 'undefined' && 'PresentationRequest' in window) {
+      return 'presentation';
+    }
     return 'unsupported';
   }, []);
 
@@ -3514,12 +3375,8 @@ function MainApp() {
       await handlePresentToTv();
       return;
     }
-    if (tvCastMode === 'airplay') {
-      await handleAirplayToTv();
-      return;
-    }
-    triggerToast('Wireless TV cast requires Chrome, Edge, or Safari');
-  }, [isTvCasting, tvCastMode, handleDisconnectTv, handlePresentToTv, handleAirplayToTv, triggerToast]);
+    triggerToast('Use Control Center → Screen Mirroring on your device to display on TV');
+  }, [isTvCasting, tvCastMode, handleDisconnectTv, handlePresentToTv, triggerToast]);
 
   const effectiveFxMode = useMemo(() => {
     if (isTvMode) return tvState.particleMode || 'snow';
@@ -5142,27 +4999,31 @@ function MainApp() {
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSmartTvConnect}
-                      className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
-                        isTvCasting
-                          ? 'bg-emerald-600 hover:bg-emerald-700'
-                          : isAirplaying
-                          ? 'bg-indigo-600 hover:bg-indigo-700'
-                          : 'bg-sky-600 hover:bg-sky-700'
-                      }`}
-                    >
-                      <span>
-                        {isTvCasting
-                          ? 'Disconnect TV'
-                          : isAirplaying
-                          ? 'AirPlay Active'
-                          : tvCastMode === 'airplay'
-                          ? 'AirPlay to TV'
-                          : 'Present to TV'}
-                      </span>
-                    </button>
+                    {tvCastMode === 'presentation' ? (
+                      <button
+                        type="button"
+                        onClick={handleSmartTvConnect}
+                        className={`w-full mt-2 py-2.5 px-3 rounded-xl text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-2 ${
+                          isTvCasting
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : isExternalDisplayConnected
+                            ? 'bg-indigo-600 hover:bg-indigo-700'
+                            : 'bg-sky-600 hover:bg-sky-700'
+                        }`}
+                      >
+                        <span>
+                          {isTvCasting
+                            ? 'Disconnect TV'
+                            : isExternalDisplayConnected
+                            ? 'Present via HDMI / USB-C'
+                            : 'Present to TV'}
+                        </span>
+                      </button>
+                    ) : (
+                      <p className="mt-2 text-xs text-slate-400">
+                        On iPhone, iPad, or Mac, use <strong>Control Center → Screen Mirroring</strong> to display on Apple TV or Roku.
+                      </p>
+                    )}
                   </div>
 
                   {/* Finish Countdown Target */}
@@ -5445,7 +5306,10 @@ function MainApp() {
         <div className="max-w-7xl mx-auto px-4 lg:px-8 pb-8 space-y-10">
         {/* Spotlight Banner */}
         {heroEvent && (
-          <section className={`relative rounded-3xl overflow-hidden p-6 sm:p-10 border border-amber-500/20 shadow-2xl bg-gradient-to-br ${heroEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white transition-all duration-500`}>
+          <section
+            style={{ transform: 'translateZ(0)' }}
+            className={`relative isolate rounded-3xl overflow-hidden p-6 sm:p-10 border border-amber-500/20 shadow-2xl bg-gradient-to-br ${heroEvent.themeBg || 'from-emerald-950 via-slate-900 to-rose-950'} text-white transition-all duration-500`}
+          >
             <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
               <IconMapper name={heroEvent.icon} className="w-80 h-80" />
             </div>
@@ -5789,14 +5653,6 @@ function MainApp() {
       )}
 
       <ToastPortal message={toastMessage} />
-      <canvas ref={airplayCanvasRef} className="hidden" />
-      <video
-        ref={airplayVideoRef}
-        playsInline
-        muted
-        x-webkit-airplay="allow"
-        className="w-px h-px opacity-0 pointer-events-none fixed bottom-0 right-0"
-      />
       {!fullscreenEvent && !isExitingFullscreen && (
         <MobileScrollWheel
           key="dashboard"
