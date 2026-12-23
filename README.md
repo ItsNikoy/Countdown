@@ -17,4 +17,4 @@
 
 ## 📝 How It Runs
 
-It's completely frontend-only. Everything loads straight in the browser from one code file with no servers required.
+It's completely frontend-only. Everything loads straight in the browser from one code file with no servers required. (Except time servers)
