@@ -3406,11 +3406,7 @@ function MainApp() {
 
         if (payload.type === 'SYNC_STATE' && payload.state) {
           setTvState((prev) => ({ ...prev, ...payload.state }));
-          if (typeof payload.state.track === 'string') {
-            selectTrack(payload.state.track, null, false, true);
-          } else if (payload.state.chimeEnabled === false) {
-            selectTrack('off', null, false, true);
-          }
+          // Keep TV receiver muted on sync to avoid playing the same song on both sender and TV
           try {
             if (conn.state === 'connected') {
               conn.send(JSON.stringify({ type: 'ACK', timestamp: Date.now() }));
@@ -3425,9 +3421,6 @@ function MainApp() {
           confettiFadeOutStartRef.current = perfNowMs + 10500;
           confettiEndTimeRef.current = perfNowMs + 12000;
           setIsConfettiActive(true);
-          if (payload.playChime && activeTrack === 'off') {
-            selectTrack(tvState.track && tvState.track !== 'off' ? tvState.track : 'ambient', null, false, true);
-          }
         }
       });
     };
